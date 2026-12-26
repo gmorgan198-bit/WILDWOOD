@@ -2,7 +2,7 @@
 
 ## Status
 Creature rig and Stage 2 (movement): built and deployed, feel approved on the phone.
-Stage 3 (climbing) is split in three. Part 3A, trunks, is built and waiting for a phone test.
+Stage 3 (climbing) is split in three. Part 3A, trunks, is built, deployed and approved. Next is 3B.
 
 ## Done
 - M1 foundation: Vite, strict TypeScript, three.js, GitHub Pages deploy.
@@ -28,6 +28,8 @@ Stage 3 (climbing) is split in three. Part 3A, trunks, is built and waiting for 
 - Trees are data in `src/world/grove.ts`. Bark mesh, collision and climbing are all built
   from it, so a new tree needs no new code. A grid finds nearby limbs.
 - Running into a trunk never grabs it. Only a jump or the button does.
+- Tools: `scripts/film.mjs` renders film strips of the real game and measures jerks and paw
+  slip. `art/creature/clips.py` re-bakes the clips in seconds without Blender.
 - Rebuilding the model left the ten original clips and the mesh byte-identical.
 - The leap is one clip timed to the predicted touchdown, so the forepaws reach for
   the real ground on any height of jump.
@@ -53,7 +55,7 @@ Stage 3 (climbing) is split in three. Part 3A, trunks, is built and waiting for 
 - Tree crowns have no collision, so the camera can pass through leaves.
 
 ## Next
-1. Phone test of trunk climbing, and of frame rate and heat after 10 minutes.
+1. Phone numbers still needed: fps, worst frame time and heat after 10 minutes.
 2. 3B, on branches: trunk to branch, walk, run, balance, crouch, crawl, turn, head-first
    descent, jumps between branches with slight aim help.
 3. 3C, under branches: hang, move upside down, pull up, drop to a lower branch.

@@ -1,0 +1,13 @@
+[
+  {"name": "mount", "at": [-8.4, 0.6, 1.6], "yaw": -1.5708, "script": [{"f": 50, "act": true}], "start": 49, "every": 2, "frames": 24, "view": [0.5, 0.1, 2.6], "fixed": [-8.8, 0.15, 1.6]},
+  {"name": "fastgrab", "at": [-0.6, 0.6, 1.6], "yaw": -1.5708, "camYaw": -1.5708, "script": [{"f": 30, "y": 1, "sprint": true}, {"f": 88, "jump": true, "jumpHeld": true}], "start": 92, "every": 2, "frames": 32, "view": [0.4, 0.1, 4], "fixed": [-8.3, 0.6, 1.6]},
+  {"name": "side", "at": [-8.4, 0.6, 1.6], "yaw": -1.5708, "script": [{"f": 50, "act": true}, {"f": 90, "x": 1}], "start": 100, "every": 4, "frames": 24, "view": [1.5, 0.1, 2.2]},
+  {"name": "diag", "at": [-8.4, 0.6, 1.6], "yaw": -1.5708, "script": [{"f": 50, "act": true}, {"f": 90, "x": -0.7, "y": 0.7}], "start": 120, "every": 4, "frames": 24, "view": [1.5, 0.1, 2.2]},
+  {"name": "off", "at": [-8.4, 0.6, 1.6], "yaw": -1.5708, "script": [{"f": 50, "act": true}, {"f": 90, "y": 1}, {"f": 150, "y": -1}], "start": 180, "every": 4, "frames": 32, "view": [0.5, 0.1, 2.9], "fixed": [-8.8, 0.2, 1.6]},
+  {"name": "scramble", "at": [-8.4, 0.6, 1.6], "yaw": -1.5708, "script": [{"f": 50, "act": true}, {"f": 90, "y": 1, "sprint": true}], "start": 120, "every": 2, "frames": 24, "view": [0.5, 0.1, 2.2]},
+  {"name": "thin", "at": [-8.4, 0.6, 1.6], "yaw": -1.5708, "script": [{"f": 50, "act": true}, {"f": 90, "y": 1, "sprint": true}, {"f": 360, "y": 0.5, "x": -0.8, "sprint": false}, {"f": 440, "x": 0, "y": 0}], "start": 300, "every": 8, "frames": 24, "view": [0.8, 0.2, 2.4]},
+  {"name": "leapclose", "at": [-12.6, 0.6, -1.0], "yaw": 1.5708, "script": [{"f": 50, "act": true}, {"f": 90, "y": 1}, {"f": 170, "y": 0}, {"f": 200, "jump": true}], "start": 198, "every": 1, "frames": 40, "view": [3.6, 0.1, 2.4]},
+  {"name": "drop", "at": [-12.6, 0.6, -1.0], "yaw": 1.5708, "script": [{"f": 50, "act": true}, {"f": 90, "y": 1, "sprint": true}, {"f": 170, "y": 0}, {"f": 200, "act": true}], "start": 198, "every": 2, "frames": 40, "view": [3.6, 0.1, 2.8]},
+  {"name": "cam", "at": [-7.6, 0.6, 1.6], "yaw": -1.5708, "size": [480, 216], "cols": 5, "script": [{"f": 20, "y": 1}, {"f": 40, "jump": true, "jumpHeld": true}, {"f": 100, "x": 0.7, "y": 0.7}, {"f": 220, "x": 0, "y": 1, "sprint": true}, {"f": 300, "y": 0}, {"f": 330, "jump": true}], "start": 20, "every": 15, "frames": 25, "view": "game"},
+  {"name": "climb", "at": [-8.4, 0.6, 1.6], "yaw": -1.5708, "script": [{"f": 50, "act": true}, {"f": 90, "y": 1}], "start": 150, "every": 3, "frames": 40, "view": [0.6, 0.1, 2.2]}
+]
