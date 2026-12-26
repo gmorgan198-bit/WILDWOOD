@@ -1,6 +1,7 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import { Euler, Quaternion, Vector3 } from 'three';
-import { createGroundGeometry, createRockGeometry } from '../world/geometry';
+import { barkRings, createGroundGeometry, createRockGeometry } from '../world/geometry';
+import type { Limb } from '../world/limb';
 import { SWING_FRAME, TRUNK, type WorldLayout } from '../world/layout';
 
 const DOWN = { x: 0, y: -1, z: 0 };
@@ -10,15 +11,21 @@ const NO_TURN = { x: 0, y: 0, z: 0, w: 1 };
 export class PhysicsWorld {
   private readonly balls = new Map<number, RAPIER.Ball>();
 
-  private constructor(private readonly world: RAPIER.World) {}
+  private constructor(
+    private readonly world: RAPIER.World,
+    /** Which limb a collider is part of. */
+    private readonly limbOf: ReadonlyMap<number, Limb>,
+    private readonly ground: number,
+  ) {}
 
-  static async create(layout: WorldLayout): Promise<PhysicsWorld> {
+  static async create(layout: WorldLayout, limbs: readonly Limb[] = []): Promise<PhysicsWorld> {
     await RAPIER.init();
     const world = new RAPIER.World({ x: 0, y: 0, z: 0 });
-    addColliders(world, layout);
+    const ground = addColliders(world, layout);
+    const limbOf = addLimbs(world, limbs);
     // One step builds the query structures. Nothing here ever moves.
     world.step();
-    return new PhysicsWorld(world);
+    return new PhysicsWorld(world, limbOf, ground);
   }
 
   /** Distance a sphere can travel along a unit direction, or null if clear. */
@@ -30,6 +37,15 @@ export class PhysicsWorld {
   /** Height of the first surface below a point, or null. */
   heightBelow(x: number, y: number, z: number, distance: number): number | null {
     const hit = this.world.castRay(new RAPIER.Ray({ x, y, z }, DOWN), distance, true);
+    // Starting inside a trunk says nothing about the floor beside it.
+    if (hit?.timeOfImpact === 0 && this.limbOf.has(hit.collider.handle)) return this.floorBelow(x, y, z, distance);
+    return hit ? y - hit.timeOfImpact : null;
+  }
+
+  /** As `heightBelow`, but looks straight through trunks and branches. */
+  floorBelow(x: number, y: number, z: number, distance: number): number | null {
+    const hit = this.world.castRay(new RAPIER.Ray({ x, y, z }, DOWN), distance, true,
+      undefined, undefined, undefined, undefined, (collider) => !this.limbOf.has(collider.handle));
     return hit ? y - hit.timeOfImpact : null;
   }
 
@@ -38,13 +54,22 @@ export class PhysicsWorld {
    * Writes the outward direction to `normal` and returns the depth (0 if clear).
    */
   overlap(centre: Vector3, radius: number, normal: Vector3): number {
-    const nearest = this.world.projectPoint(centre, false);
-    if (!nearest) return 0;
-    normal.copy(centre).sub(nearest.point as Vector3);
-    const distance = normal.length();
-    if (distance < 1e-6) return 0;
-    normal.divideScalar(nearest.isInside ? -distance : distance);
-    return Math.max(0, nearest.isInside ? radius + distance : radius - distance);
+    return depthInto(this.world.projectPoint(centre, false), centre, radius, normal);
+  }
+
+  /** As `overlap`, for a climber: ignores the ground and the limb it is holding. */
+  overlapBeside(limb: Limb, centre: Vector3, radius: number, normal: Vector3): number {
+    const nearest = this.world.projectPoint(centre, false, undefined, undefined, undefined, undefined,
+      (collider) => collider.handle !== this.ground && this.limbOf.get(collider.handle) !== limb);
+    return depthInto(nearest, centre, radius, normal);
+  }
+
+  /** How far a climber's sphere can go before meeting something other than its limb or the ground. */
+  roomBeside(limb: Limb, from: Vector3, direction: Vector3, radius: number, distance: number): number {
+    const hit = this.world.castShape(from, NO_TURN, direction, this.ball(radius), 0, distance, true,
+      undefined, undefined, undefined, undefined,
+      (collider) => collider.handle !== this.ground && this.limbOf.get(collider.handle) !== limb);
+    return hit ? hit.time_of_impact : distance;
   }
 
   private ball(radius: number): RAPIER.Ball {
@@ -54,14 +79,39 @@ export class PhysicsWorld {
   }
 }
 
-function addColliders(world: RAPIER.World, layout: WorldLayout): void {
-  const add = (shape: RAPIER.ColliderDesc | null, x = 0, y = 0, z = 0, turn = new Quaternion()): void => {
+function depthInto(nearest: RAPIER.PointColliderProjection | null, centre: Vector3, radius: number, normal: Vector3): number {
+  if (!nearest) return 0;
+  normal.copy(centre).sub(nearest.point as Vector3);
+  const distance = normal.length();
+  if (distance < 1e-6) return 0;
+  normal.divideScalar(nearest.isInside ? -distance : distance);
+  return Math.max(0, nearest.isInside ? radius + distance : radius - distance);
+}
+
+/** One tapered block per stretch of limb, matching the drawn bark. */
+function addLimbs(world: RAPIER.World, limbs: readonly Limb[]): Map<number, Limb> {
+  const limbOf = new Map<number, Limb>();
+  for (const limb of limbs) {
+    const rings = barkRings(limb);
+    for (let i = 0; i < rings.length - 1; i++) {
+      const points = [...(rings[i] ?? []), ...(rings[i + 1] ?? [])].flatMap((point) => point.toArray());
+      const shape = RAPIER.ColliderDesc.convexHull(new Float32Array(points));
+      if (!shape) throw new Error(`Could not build a collision shape for ${limb.data.name}`);
+      limbOf.set(world.createCollider(shape).handle, limb);
+    }
+  }
+  return limbOf;
+}
+
+/** Returns the ground's collider. */
+function addColliders(world: RAPIER.World, layout: WorldLayout): number {
+  const add = (shape: RAPIER.ColliderDesc | null, x = 0, y = 0, z = 0, turn = new Quaternion()): number => {
     if (!shape) throw new Error('Could not build a collision shape');
-    world.createCollider(shape.setTranslation(x, y, z).setRotation(turn));
+    return world.createCollider(shape.setTranslation(x, y, z).setRotation(turn)).handle;
   };
 
   const ground = createGroundGeometry();
-  add(RAPIER.ColliderDesc.trimesh(
+  const groundHandle = add(RAPIER.ColliderDesc.trimesh(
     new Float32Array(ground.getAttribute('position').array),
     new Uint32Array(ground.getIndex()?.array ?? []),
   ));
@@ -94,4 +144,5 @@ function addColliders(world: RAPIER.World, layout: WorldLayout): void {
   for (const x of [-1.9, 1.9]) {
     add(RAPIER.ColliderDesc.cylinder(2.1, 0.15), SWING_FRAME.x + x, 2, SWING_FRAME.z);
   }
+  return groundHandle;
 }

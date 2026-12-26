@@ -38,10 +38,12 @@ export class FollowCamera {
       this.pitch + look.dragY * settings.radiansPerScreenHeight, settings.minPitch, settings.maxPitch);
     this.sinceTouched = look.dragX || look.dragY ? 0 : this.sinceTouched + seconds;
 
-    if (!this.preferences.autoFollow || this.sinceTouched < settings.followDelay || subject.speed < 0.5) return;
+    if (!this.preferences.autoFollow || this.sinceTouched < settings.followDelay) return;
+    const climbing = subject.climb.phase !== 'off';
+    if (subject.speed < (climbing ? 0.1 : 0.5)) return;
     // Drifts behind the character. sin() means running at the camera leaves it alone.
     const behind = Math.sin(subject.yaw - this.yaw);
-    const eagerness = Math.min(subject.speed / 4, 1) * Math.min((this.sinceTouched - settings.followDelay) * 1.5, 1);
+    const eagerness = (climbing ? 0.7 : Math.min(subject.speed / 4, 1)) * Math.min((this.sinceTouched - settings.followDelay) * 1.5, 1);
     this.yaw += behind * settings.followRate * eagerness * seconds;
   }
 

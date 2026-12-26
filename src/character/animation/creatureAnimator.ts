@@ -5,6 +5,7 @@ import type { CharacterView } from '../character';
 import { ClipBlender } from './clipBlender';
 import type { CreatureRig } from './creatureRig';
 import { FootPlacement } from './footPlacement';
+import { GripPlacement } from './gripPlacement';
 import { Membrane } from './membrane';
 import { SecondaryMotion } from './secondaryMotion';
 import { Spring } from './spring';
@@ -23,6 +24,7 @@ export class CreatureAnimator {
   private readonly clips: ClipBlender;
   private readonly secondary: SecondaryMotion;
   private readonly feet: FootPlacement;
+  private readonly grip: GripPlacement;
   private readonly tail: TailGuard;
   private readonly membrane: Membrane;
 
@@ -41,6 +43,7 @@ export class CreatureAnimator {
     this.clips = new ClipBlender(rig);
     this.secondary = new SecondaryMotion(rig);
     this.feet = new FootPlacement(rig, physics);
+    this.grip = new GripPlacement(rig, physics);
     this.tail = new TailGuard(rig, physics);
     this.membrane = new Membrane(rig);
     this.body.add(rig.model, this.membrane.node);
@@ -49,13 +52,14 @@ export class CreatureAnimator {
 
   update(view: CharacterView, seconds: number): void {
     if (seconds <= 0) return;
-    this.node.position.copy(view.position);
-    this.node.rotation.y = view.yaw;
+    this.node.position.copy(view.root);
+    this.node.quaternion.copy(view.attitude);
     this.clips.update(view, seconds);
     this.secondary.update(view, this.pitch.value, seconds);
     this.tilt(view, seconds);
     this.node.updateMatrixWorld(true);
     this.feet.update(this.body, view, seconds);
+    this.grip.update(this.body, view, this.clips, seconds);
     this.tail.update(view, seconds);
     this.membrane.update(this.body, view, seconds);
   }
@@ -65,13 +69,14 @@ export class CreatureAnimator {
     const change = MathUtils.clamp((view.speed - this.lastSpeed) / seconds, -14, 14);
     this.lastSpeed = view.speed;
     this.acceleration = MathUtils.damp(this.acceleration, view.grounded ? change : 0, 9, seconds);
-    this.airborne = MathUtils.damp(this.airborne, view.grounded ? 0 : 1, 10, seconds);
+    const climbing = view.climb.phase !== 'off';
+    this.airborne = MathUtils.damp(this.airborne, view.grounded || climbing ? 0 : 1, 10, seconds);
 
     const { lean } = config;
     const weight = MathUtils.clamp(view.speed / 3, 0.15, 1) * (1 + 0.6 * MathUtils.smoothstep(view.speed, 5.2, 8.6));
     const roll = MathUtils.clamp(-view.yawRate * lean.perTurnRate * weight, -lean.max, lean.max);
     const push = MathUtils.clamp(-this.acceleration * lean.perAcceleration, -lean.maxPitch, lean.maxPitch);
-    const arc = view.grounded ? 0 : -Math.atan2(view.verticalSpeed, Math.max(view.speed, 2.6)) * (view.verticalSpeed > 0 ? config.arc.rising : config.arc.falling);
+    const arc = view.grounded || climbing ? 0 : -Math.atan2(view.verticalSpeed, Math.max(view.speed, 2.6)) * (view.verticalSpeed > 0 ? config.arc.rising : config.arc.falling);
 
     const n = view.groundNormal;
     const sin = Math.sin(view.yaw);

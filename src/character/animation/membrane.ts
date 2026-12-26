@@ -75,7 +75,7 @@ export class Membrane {
   /** @param body the node this membrane shares a space with, matrices up to date. */
   update(body: Object3D, view: CharacterView, seconds: number): void {
     const { ground, rise, fall } = config.spread;
-    const wanted = view.grounded || view.state === 'crouch' ? ground : view.verticalSpeed > 0 ? rise : fall;
+    const wanted = view.grounded || view.climb.phase !== 'off' || view.state === 'crouch' ? ground : view.verticalSpeed > 0 ? rise : fall;
     this.spread = MathUtils.damp(this.spread, wanted, wanted > this.spread ? config.rate.open : config.rate.fold, seconds);
     this.clock += seconds;
     this.toBody.copy(body.matrixWorld).invert();

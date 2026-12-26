@@ -18,11 +18,16 @@ try {
   const { PhysicsWorld } = await load('/src/physics/physicsWorld.ts');
   const { CharacterMovement } = await load('/src/character/characterMovement.ts');
   const { movementConfig: config } = await load('/src/data/movement.ts');
+  const { Limb } = await load('/src/world/limb.ts');
+  const { LimbIndex } = await load('/src/world/limbIndex.ts');
+  const { climbingConfig } = await load('/src/data/climbing.ts');
   const layout = createLayout();
-  const physics = await PhysicsWorld.create(layout);
+  const limbs = layout.limbs.map((data) => new Limb(data));
+  const index = new LimbIndex(limbs);
+  const physics = await PhysicsWorld.create(layout, limbs);
   const DT = 1 / 60;
-  const still = { x: 0, z: 0, sprint: false, jumpHeld: false, jumpPressed: false };
-  const spawn = (x = 0, z = 0, y = 3) => new CharacterMovement(physics, new Vector3(x, y, z));
+  const still = { x: 0, z: 0, sprint: false, jumpHeld: false, jumpPressed: false, actionPressed: false, stickX: 0, stickY: 0, viewYaw: 0 };
+  const spawn = (x = 0, z = 0, y = 3) => new CharacterMovement(physics, new Vector3(x, y, z), index);
   const run = (c, seconds, intent, each) => {
     for (let i = 0; i < Math.round(seconds / DT); i++) {
       c.step(typeof intent === 'function' ? intent(i) : { ...still, ...intent }, DT);
@@ -32,7 +37,7 @@ try {
   };
   /** A 55 m straight run that stays clear of every obstacle. */
   const clearLane = () => {
-    const solid = [...layout.trees, ...layout.rocks, ...[...layout.blocks, ...layout.logs].map(({ position: [x, , z] }) => ({ x, z }))];
+    const solid = [...layout.trees, ...layout.limbs.flatMap(({ points }) => points.map(([x, , z]) => ({ x, z }))), ...layout.rocks, ...[...layout.blocks, ...layout.logs].map(({ position: [x, , z] }) => ({ x, z }))];
     for (let yaw = 0; yaw < Math.PI; yaw += 0.02) {
       for (let across = -30; across <= 30; across++) {
         const x = Math.cos(yaw) * across - Math.sin(yaw) * 27, z = -Math.sin(yaw) * across - Math.cos(yaw) * 27;
@@ -168,6 +173,159 @@ try {
     }
     check('trunks are solid', closest > 0.3, `closest ${closest.toFixed(2)} m from the middle`);
   }
+  // ---- climbing ----
+  const trunks = limbs.filter((limb) => limb.data.kind === 'trunk');
+  const bark = new Vector3(), out = new Vector3();
+  /** Stands beside a trunk, on the side given, facing it. */
+  const beside = (trunk, side, gap = 0.45) => {
+    const { centre, radius } = trunk.samples[2];
+    const c = settled(centre.x + Math.sin(side) * (radius + gap), centre.z + Math.cos(side) * (radius + gap), centre.y + 1);
+    c.yaw = side + Math.PI;
+    c.step(still, DT);
+    return c;
+  };
+  /** Sticks as the camera behind the climber sees them. */
+  const on = (c, stickX, stickY, more = {}) => {
+    const viewYaw = c.yaw;
+    return { ...still, stickX, stickY, viewYaw, x: Math.sin(viewYaw) * stickY - Math.cos(viewYaw) * stickX, z: Math.cos(viewYaw) * stickY + Math.sin(viewYaw) * stickX, ...more };
+  };
+  const mounted = (trunk, side) => {
+    const c = beside(trunk, side);
+    c.step(on(c, 0, 0, { actionPressed: true }), DT);
+    return run(c, 0.8, () => on(c, 0, 0));
+  };
+  /** Distance of the body from the bark, less what it should be. */
+  const offBark = (c) => c.climber.limb.surface(c.climber.centre, bark, out) - climbingConfig.bodyHeight;
+  /** Largest change of place and of angle between steps. */
+  const watch = (c) => {
+    const place = c.root.clone(), turned = c.attitude.clone(), seen = { step: 0, turn: 0, jolt: 0 };
+    let before = null;
+    return Object.assign(() => {
+      const moved = c.climber.centre.clone().set(c.position.x, c.position.y, c.position.z);
+      if (before) {
+        const speed = moved.clone().sub(before.at);
+        if (before.speed) seen.jolt = Math.max(seen.jolt, speed.distanceTo(before.speed));
+        before = { at: moved, speed };
+      } else before = { at: moved };
+      seen.step = Math.max(seen.step, c.root.distanceTo(place));
+      seen.turn = Math.max(seen.turn, c.attitude.angleTo(turned));
+      place.copy(c.root); turned.copy(c.attitude);
+    }, { seen });
+  };
+  { // Every tree, from every side: on, up to the top, and never off the bark.
+    let failed = 0, off = 0, step = 0, turn = 0, jolt = 0, tops = [];
+    for (const trunk of trunks) for (let side = 0; side < 6; side++) {
+      const c = beside(trunk, side * 1.05);
+      if (!c.canClimb) { failed++; continue; }
+      const look = watch(c);
+      c.step(on(c, 0, 0, { actionPressed: true }), DT);
+      run(c, 0.8, () => on(c, 0, 0), look);
+      if (c.state !== 'cling') { failed++; continue; }
+      run(c, 9, () => on(c, 0, 1, { sprint: true }), () => { look(); off = Math.max(off, Math.abs(offBark(c))); });
+      tops.push(c.climber.along / trunk.climbEnd);
+      step = Math.max(step, look.seen.step); turn = Math.max(turn, look.seen.turn); jolt = Math.max(jolt, look.seen.jolt);
+    }
+    check('climbs on from every side', failed === 0, `${failed} of 18 failed`);
+    check('climbing stays on the bark', off < 0.012, `off by ${(off * 1000).toFixed(1)} mm`);
+    check('climbing never snaps', step < 0.06 && turn < 0.12 && jolt < 0.02, `largest step ${step.toFixed(3)} m, turn ${((turn * 180) / Math.PI).toFixed(1)} degrees, jolt ${jolt.toFixed(3)} m`);
+    check('open sides reach the top', tops.filter((t) => t > 0.98).length >= 9, `${tops.filter((t) => t > 0.98).length} of ${tops.length}, others stop under a branch`);
+  }
+  { // Resting means perfectly still.
+    const c = mounted(trunks[0], 1), from = c.climber.centre.clone();
+    run(c, 10, () => on(c, 0, 0));
+    check('rests without slipping', c.state === 'cling' && c.climber.centre.distanceTo(from) < 1e-6, `${c.climber.centre.distanceTo(from).toExponential(1)} m in 10 s`);
+  }
+  { // Speeds, all the way round, and diagonals.
+    const c = mounted(trunks[2], 2);
+    const start = c.position.y;
+    run(c, 2.5, () => on(c, 0, 1));
+    check('climbs up at a steady pace', Math.abs(c.climber.forwardSpeed - climbingConfig.speed.climb.up) < 0.02, `${c.climber.forwardSpeed.toFixed(2)} m/s, rose ${(c.position.y - start).toFixed(2)} m`);
+    const height = c.position.y;
+    let round = 0, last = c.yaw;
+    run(c, 12, () => on(c, 1, 0), () => { round += Math.atan2(Math.sin(c.yaw - last), Math.cos(c.yaw - last)); last = c.yaw; });
+    check('goes all the way round', Math.abs(round) > 2 * Math.PI && Math.abs(c.position.y - height) < 0.05, `${((Math.abs(round) * 180) / Math.PI).toFixed(0)} degrees, height changed ${((c.position.y - height) * 100).toFixed(1)} cm`);
+    const yaw = c.yaw, y = c.position.y;
+    run(c, 1, () => on(c, -0.7, 0.7));
+    check('climbs diagonally', c.position.y > y + 0.2 && Math.abs(Math.sin(c.yaw - yaw)) > 0.2, `up ${(c.position.y - y).toFixed(2)} m, round ${((Math.abs(c.yaw - yaw) * 180) / Math.PI).toFixed(0)} degrees`);
+  }
+  { // Backing down steps off onto the ground.
+    const c = mounted(trunks[1], 4);
+    run(c, 1.5, () => on(c, 0, 1));
+    const look = watch(c);
+    let through = 9;
+    run(c, 6, () => (c.climber.active ? on(c, 0, -1) : still), () => { look(); through = Math.min(through, c.position.y - physics.floorBelow(c.position.x, c.position.y + 0.4, c.position.z, 9)); });
+    check('backs down and steps off', c.grounded && c.state === 'idle' && through > -0.02, `${c.state}, lowest ${(through * 100).toFixed(1)} cm`);
+    check('stepping off is smooth', look.seen.step < 0.06 && look.seen.turn < 0.12 && look.seen.jolt < 0.02, `step ${look.seen.step.toFixed(3)} m, turn ${((look.seen.turn * 180) / Math.PI).toFixed(1)} degrees, jolt ${look.seen.jolt.toFixed(3)} m`);
+  }
+  { // Leaping off and letting go: clear of the trunk, no snap, safe landing.
+    for (const [name, press] of [['leap', { jumpPressed: true }], ['drop', { actionPressed: true }]]) {
+      let step = 0, turn = 0, landed = 0, tries = 0, inside = 9, far = 0;
+      for (const trunk of trunks) for (let side = 0; side < 5; side++) {
+        const c = mounted(trunk, side * 1.25);
+        run(c, 2, () => on(c, 0, 1, { sprint: true }));
+        const look = watch(c), from = c.position.clone();
+        c.step(on(c, 0, 0, press), DT);
+        run(c, 2.2, () => on(c, 0, 0), () => {
+          look();
+          inside = Math.min(inside, trunk.surface(c.position.clone().setY(c.position.y + climbingConfig.bodyHeight), bark, out));
+        });
+        tries++;
+        // Coming to rest on a branch or catching the next tree is safe too.
+        if (c.grounded || c.climber.active) landed++;
+        far = Math.max(far, Math.hypot(c.position.x - from.x, c.position.z - from.z));
+        step = Math.max(step, look.seen.step); turn = Math.max(turn, look.seen.turn);
+      }
+      check(`${name} lands safely`, landed === tries && inside > 0.1, `${landed} of ${tries}, up to ${far.toFixed(1)} m away, nearest the bark ${inside.toFixed(2)} m`);
+      check(`${name} does not snap`, step < 0.3 && turn < 0.25, `largest step ${step.toFixed(3)} m, turn ${((turn * 180) / Math.PI).toFixed(1)} degrees`);
+    }
+  }
+  { // Jumping at a trunk catches it at any speed. Running into one does not.
+    for (const [name, runUp, sprint] of [['standing', 0, false], ['jogging', 1.2, false], ['flat out', 3.2, true]]) {
+      let caught = 0, jolt = 0, near = 9;
+      const reach = { standing: 1.1, jogging: 3.2, 'flat out': 20 }[name];
+      for (const trunk of trunks) {
+        const c = beside(trunk, 1.2, name === 'flat out' ? 2.4 : reach);
+        const towards = { x: Math.sin(c.yaw), z: Math.cos(c.yaw) };
+        if (sprint) c.velocity.set(towards.x * 8.6, 0, towards.z * 8.6);
+        else run(c, runUp, towards);
+        c.step({ ...still, ...towards, sprint, jumpHeld: true, jumpPressed: true }, DT);
+        run(c, 0.9, () => ({ ...still, ...towards, sprint, jumpHeld: true }), () => { near = Math.min(near, trunk.surface(c.position.clone().setY(c.position.y + climbingConfig.bodyHeight), bark, out)); });
+        if (c.climber.active) caught++;
+      }
+      check(`catches the trunk from ${name}`, caught === trunks.length && near > 0.2, `${caught} of ${trunks.length}, body no nearer than ${near.toFixed(2)} m`);
+    }
+    let grabbed = 0;
+    for (const trunk of trunks) for (const offset of [0, 0.1, 0.3]) {
+      const c = beside(trunk, 1.2, 2);
+      const yaw = c.yaw + offset;
+      run(c, 2.5, { x: Math.sin(yaw), z: Math.cos(yaw), sprint: true }, () => { if (c.climber.active) grabbed++; });
+    }
+    check('running into a trunk never grabs it', grabbed === 0, `${grabbed} times`);
+  }
+  { // Far from any tree there is nothing to look through.
+    let most = 0;
+    for (const limb of limbs) for (const { centre } of limb.samples) most = Math.max(most, index.near(centre).length);
+    check('only nearby limbs are looked at', index.near(new Vector3(20, 0, 20)).length === 0 && most < limbs.length, `at most ${most} of ${limbs.length}`);
+  }
+  { // Three minutes of frantic climbing: never through the bark, never lost.
+    let seed = 5;
+    const random = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    let c = mounted(trunks[0], 0), intent = [0, 0, {}], off = 0, step = 0, bad = 0, inside = 9, climbed = 0;
+    const last = c.root.clone(), seen = new Set();
+    for (let i = 0; i < 180 * 60; i++) {
+      if (!c.climber.active && c.grounded && i % 90 === 0) { c = mounted(trunks[Math.floor(random() * 3)], random() * 6.28); last.copy(c.root); }
+      if (i % 25 === 0) intent = [random() * 2 - 1, random() * 2.4 - 1, { sprint: random() < 0.5, jumpHeld: random() < 0.5 }];
+      const press = i % 25 === 0 ? { jumpPressed: random() < 0.06, actionPressed: random() < 0.04 } : {};
+      c.step(on(c, intent[0], intent[1], { ...intent[2], ...press }), DT);
+      step = Math.max(step, c.root.distanceTo(last)); last.copy(c.root); seen.add(c.state);
+      if (c.climber.phase === 'hold') { off = Math.max(off, Math.abs(offBark(c))); climbed++; }
+      for (const trunk of trunks) inside = Math.min(inside, trunk.surface(c.position.clone().setY(c.position.y + climbingConfig.bodyHeight), bark, out));
+      if (!Number.isFinite(c.position.x + c.attitude.w) || c.position.y < -3) bad++;
+    }
+    check('random climbing: stays on the bark', bad === 0 && off < 0.012 && inside > 0.05, `off by ${(off * 1000).toFixed(1)} mm, never nearer than ${inside.toFixed(2)} m`);
+    check('random climbing: no teleporting', step < 0.42, `largest step ${step.toFixed(3)} m`);
+    check('random climbing: every state seen', ['grab', 'climb', 'cling', 'dismount', 'crouch', 'fall'].every((s) => seen.has(s)), `${((climbed / 10800) * 100).toFixed(0)}% of the time on a tree`);
+  }
   { // Three minutes of frantic random play: never fall through or teleport.
     let seed = 11;
     const random = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
@@ -178,7 +336,7 @@ try {
     for (let i = 0; i < 180 * 60; i++) {
       if (i % 20 === 0) {
         const a = random() * Math.PI * 2, push = random() < 0.12 ? 0 : 0.3 + random() * 0.7;
-        intent = { x: Math.sin(a) * push, z: Math.cos(a) * push, sprint: random() < 0.6, jumpHeld: random() < 0.5 };
+        intent = { ...still, stickY: random() * 2 - 1, stickX: random() * 2 - 1, x: Math.sin(a) * push, z: Math.cos(a) * push, sprint: random() < 0.6, jumpHeld: random() < 0.5 };
       }
       c.step({ ...intent, jumpPressed: i % 20 === 0 && intent.jumpHeld }, DT);
       const floor = physics.heightBelow(c.position.x, c.position.y + 0.4, c.position.z, 50);
@@ -190,7 +348,7 @@ try {
     }
     check('random play: never through the ground', !bad && lowest > -0.12, `lowest ${(lowest * 100).toFixed(1)} cm`);
     check('random play: no teleporting', leap < 0.42, `largest step ${leap.toFixed(3)} m`);
-    check('random play: every state seen', states.size === 8, `${states.size} states, ${flips} changes`);
+    check('random play: every state seen', states.size >= 8, `${states.size} states, ${flips} changes`);
   }
 } finally {
   await vite.close();

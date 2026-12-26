@@ -376,6 +376,124 @@ def land(rig, t):
     rig.tail(tail, 0.5)
 
 
+# ---------------------------------------------------------------- climbing
+# On a tree the plane y = 0 is the bark and Z runs up the trunk. The game wraps the
+# paws round the real trunk, so clips are written flat. Measured in climbing primates:
+# slower than walking, more limbs holding at once, forelimbs pull and hindlimbs push.
+CLIMB = {
+    # One paw moves at a time: hind, then the forepaw on the same side.
+    "climb": dict(frames=26, duty=0.70, travel=0.270, across=0.0, lift=0.034, hind=(0.00, 0.50), fore=(0.25, 0.75)),
+    "climbDown": dict(frames=26, duty=0.70, travel=-0.225, across=0.0, lift=0.030, hind=(0.00, 0.50), fore=(0.25, 0.75)),
+    "climbLeft": dict(frames=26, duty=0.70, travel=0.0, across=0.110, lift=0.030, hind=(0.00, 0.50), fore=(0.25, 0.75)),
+    "climbRight": dict(frames=26, duty=0.70, travel=0.0, across=-0.110, lift=0.030, hind=(0.00, 0.50), fore=(0.25, 0.75)),
+    # A leopard's bounding rush: both forepaws snatch, then both hind legs drive.
+    "scramble": dict(frames=14, duty=0.52, travel=0.360, across=0.0, lift=0.050, hind=(0.00, 0.07), fore=(0.46, 0.55)),
+}
+
+
+def climb_speed(name):
+    g = CLIMB[name]
+    return (abs(g["travel"]) + abs(g["across"])) / (g["duty"] * g["frames"] / FPS)
+
+
+# Where paws rest while clinging, from the standing pose: wide, reaching up, hind tucked.
+GRIP_FORE, GRIP_HIND = v(0.052, 0, 0.055), v(0.050, 0, 0.030)
+HUG = -0.094  # the belly rides close to the bark
+
+
+def clung(rig, s, fore=v(0, 0, 0), hind=v(0, 0, 0), fore_pitch=0, fore_curl=0, hind_pitch=0, hind_curl=0):
+    """Paws turned slightly outwards, toes bent so the claws point into the bark."""
+    side = v(s, 1, 1)
+    rig.fore(s, GRIP_FORE * side + fore, fore_pitch - 6, 14 + fore_curl, splay=-s * 8, reach=0.055 + fore[2])
+    rig.hind(s, GRIP_HIND * side + hind, hind_pitch + 14, 10 + hind_curl, splay=-s * 6)
+
+
+def cling(rig, t):
+    """Resting on the trunk: slow breaths, weight hanging from the forepaws."""
+    a = TAU * t
+    rig.move("hips", 0.004 * np.sin(a), HUG + 0.004 * np.sin(2 * a), -0.004)
+    rig.turn("hips", pitch=-3, roll=1.2 * np.sin(a))
+    rig.spine(2 - 1.4 * np.sin(2 * a))
+    rig.look(pitch=-9 + 1.5 * np.sin(2 * a + 0.5), neck=-4 + 1.5 * np.sin(2 * a))
+    for s in SIDES:
+        clung(rig, s)
+    rig.tail(10, -1.2, sway=5, phase=a, wave=2)
+
+
+def climbing(rig, t, name):
+    """Hand over hand. The back bends towards each reach, which lengthens it."""
+    g, a = CLIMB[name], TAU * t
+    way = np.sign(g["travel"])
+    fore_load = [load(t - g["fore"][k], g["duty"]) for k in range(2)]
+    hind_load = [load(t - g["hind"][k], g["duty"]) for k in range(2)]
+    pull, drive = fore_load[0] - fore_load[1], hind_load[0] - hind_load[1]
+    along, across = abs(way), np.sign(g["across"])
+    # Surges as each hind leg pushes, and leans over the leg that is pushing.
+    rig.move("hips", 0.012 * drive * along, HUG + 0.006 * np.cos(2 * a) - 0.004 * along, 0.010 * np.sin(2 * a - 0.6) * way)
+    rig.turn("hips", yaw=-7 * drive * along, roll=-4 * drive, pitch=-3)
+    rig.spine(3 + 2.5 * np.sin(2 * a), yaw=13 * pull * along + 7 * across, roll=4 * pull)
+    # Looks where it is going: up, over a shoulder when backing down, or round the trunk.
+    if way < 0:
+        rig.look(pitch=-8 + 2 * np.sin(2 * a), yaw=26, neck=-4)
+    else:
+        rig.look(pitch=-9 * along - 6 * (1 - along) + 2 * np.sin(2 * a - 0.6), yaw=24 * across, neck=-3 + 2 * np.sin(2 * a))
+    for k, s in enumerate(SIDES):
+        rig.move(f"scapula{NAME[s]}", 0, 0.012 * fore_load[k], 0)
+        limbs = []
+        for at in (g["hind"][k], g["fore"][k]):
+            z, y, pitch, curl = paw(t - at, g["duty"], g["travel"] or 1e-6, g["lift"], 34)
+            x = step(t - at, g["duty"], g["across"], 0)[0] if across else 0.0
+            # Paws come in a little going round, so the far one can still reach.
+            limbs.append((v(x - s * 0.014 * abs(across), y, z), pitch, curl))
+        (hind, hp, hc), (fore, fp, fc) = limbs
+        clung(rig, s, fore, hind, fp, fc, hp, hc)
+    rig.tail(8, -1.0, sway=7, phase=a, wave=2)
+
+
+def scramble(rig, t):
+    """The back opens as the forepaws are thrown up, and gathers as they haul."""
+    g = CLIMB["scramble"]
+    coil = np.cos(TAU * (t - 0.93))  # +1 gathered, hind paws high under the body
+    rig.move("hips", 0, HUG + 0.004 + 0.014 * np.cos(TAU * (t - 0.02)), 0.022 * coil)
+    rig.turn("hips", pitch=-2 - 13 * coil)
+    rig.spine(5 + 24 * coil)
+    rig.look(pitch=-8 + 3 * coil, neck=-2 + 8 * coil)
+    for k, s in enumerate(SIDES):
+        rig.move(f"scapula{NAME[s]}", 0, 0.014 * load(t - g["fore"][k], g["duty"]), 0)
+        z, y, hp, hc = paw(t - g["hind"][k], g["duty"], g["travel"], g["lift"], 46)
+        hind = v(0, y, z + 0.030)
+        z, y, fp, fc = paw(t - g["fore"][k], g["duty"], g["travel"], g["lift"], 48)
+        clung(rig, s, v(0, y, z - 0.010), hind, fp, fc, hp, hc)
+    rig.tail(4 + 12 * coil, -0.5, wave=4, phase=TAU * t)
+    for n in NAME.values():
+        rig.turn(f"ear{n}", pitch=-26)
+
+
+def grab(rig, t):
+    """Onto the trunk: the hind legs drive, the forepaws reach up, spread and hook in,
+    then haul the body close while the hind paws swing up and find their hold."""
+    k = [0, 0.22, 0.45, 0.60, 0.80, 1]
+    y, z, pitch, spine = curve(t, k, [-0.045, -0.020, -0.010, -0.030, -0.075, HUG], [-0.020, 0.010, 0.020, 0.006, -0.012, -0.004],
+                               [-6, -16, -10, 4, 0, -3], [10, -8, -14, 4, 12, 2])
+    look, neck = curve(t, k, [-6, -10, -12, -12, -10, -9], [0, -6, -8, -8, -5, -4])
+    rig.move("hips", 0, y, z)
+    rig.turn("hips", pitch=pitch)
+    rig.spine(spine)
+    rig.look(pitch=look, neck=neck)
+    for s in SIDES:
+        own = np.clip(t + s * 0.03 * np.sin(np.pi * t), 0, 1)
+        fx, fy, fz, fp, fc = curve(own, k, [-0.03, 0, 0.020, 0.010, 0, 0], [0.020, 0.090, 0.050, 0, 0, 0],
+                                   [0, 0.060, 0.110, 0.095, 0.030, 0], [20, 30, -14, -4, 0, 0], [10, 20, -30, 6, 0, 0])
+        hx, hy, hz, hp, hc = curve(own, k, [-0.03, -0.02, 0, 0, 0, 0], [0, 0.010, 0.055, 0.060, 0.022, 0],
+                                   [0.010, -0.070, -0.110, -0.030, 0.030, 0], [0, 34, 52, 30, 6, 0], [0, 30, 40, 16, 0, 0])
+        clung(rig, s, v(s * fx, fy, fz), v(s * hx, hy, hz), fp, fc, hp, hc)
+    base, = curve(t, k, [4, -8, -6, 6, 14, 10])
+    rig.tail(base, -1.0)
+    ears, = curve(t, k, [-10, -24, -22, -12, -4, 0])
+    for n in NAME.values():
+        rig.turn(f"ear{n}", pitch=ears)
+
+
 # name: (pose function, frames, loops)
 CLIPS = {
     "idle": (idle, 120, True),
@@ -388,6 +506,13 @@ CLIPS = {
     "leap": (leap, 24, False),
     "fall": (fall, 24, True),
     "land": (land, 16, False),
+    "cling": (cling, 120, True),
+    "climb": (lambda rig, t: climbing(rig, t, "climb"), CLIMB["climb"]["frames"], True),
+    "climbDown": (lambda rig, t: climbing(rig, t, "climbDown"), CLIMB["climbDown"]["frames"], True),
+    "climbLeft": (lambda rig, t: climbing(rig, t, "climbLeft"), CLIMB["climbLeft"]["frames"], True),
+    "climbRight": (lambda rig, t: climbing(rig, t, "climbRight"), CLIMB["climbRight"]["frames"], True),
+    "scramble": (scramble, CLIMB["scramble"]["frames"], True),
+    "grab": (grab, 18, False),
 }
 
 

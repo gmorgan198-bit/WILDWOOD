@@ -1,20 +1,23 @@
-import { MathUtils, Vector3 } from 'three';
+import { MathUtils, Quaternion, Vector3 } from 'three';
+import { climbingConfig } from '../data/climbing';
 import { movementConfig as config } from '../data/movement';
 import type { PhysicsWorld } from '../physics/physicsWorld';
+import { LimbIndex } from '../world/limbIndex';
 import { BodyCollider } from './bodyCollider';
+import { Climber, type ClimbExit, type ClimbIntent } from './climber';
 import { type GroundReading, GroundSensor } from './groundSensor';
 import { type MovementState, nextState } from './movementState';
 
 /** What the player wants, already turned into world directions. */
-export interface MoveIntent {
+export interface MoveIntent extends ClimbIntent {
   /** Desired direction on the ground, length 0..1. */
   x: number;
   z: number;
-  sprint: boolean;
   jumpHeld: boolean;
-  /** True on the one step the button went down. */
-  jumpPressed: boolean;
 }
+
+const UP = new Vector3(0, 1, 0);
+const { bodyHeight } = climbingConfig;
 
 const LAUNCH_SPEED = Math.sqrt(2 * config.jump.riseGravity * config.jump.height);
 
@@ -30,6 +33,13 @@ export class CharacterMovement {
   /** Downward speed at the last touchdown, and how many there have been. */
   landingImpact = 0;
   landings = 0;
+  /** Which way the body is turned in space. Upright except on or just off a tree. */
+  readonly attitude = new Quaternion();
+  /** Where the soles rest: the ground below, or the bark. Equals `position` when upright. */
+  readonly root = new Vector3();
+  readonly climber: Climber;
+  /** True when the Climb button would do something. */
+  canClimb = false;
 
   private readonly sensor: GroundSensor;
   private readonly body: BodyCollider;
@@ -44,8 +54,17 @@ export class CharacterMovement {
   private jumpCut = false;
   /** 0 at an ordinary sprint, 1 flat out. Kept through a jump. */
   private charge = 0;
+  /** A leap off a tree always goes its full height, however short the tap. */
+  private fullLeap = false;
+  /** Turning upright again after leaving a tree. */
+  private readonly leftAttitude = new Quaternion();
+  private readonly upright = new Quaternion();
+  private righting = 1;
+  private rightingTime = 1;
+  private readonly centre = new Vector3();
 
-  constructor(private readonly physics: PhysicsWorld, spawn: Vector3) {
+  constructor(private readonly physics: PhysicsWorld, spawn: Vector3, limbs = new LimbIndex([])) {
+    this.climber = new Climber(physics, limbs);
     this.sensor = new GroundSensor(physics);
     this.body = new BodyCollider(physics);
     this.spawn.copy(spawn);
@@ -58,6 +77,7 @@ export class CharacterMovement {
 
   /** 0..1 through the push before take-off. */
   get launchProgress(): number {
+    if (this.climber.phase === 'windUp') return this.climber.progress;
     return this.crouchTime < 0 ? 0 : Math.min(this.crouchTime / this.anticipation, 1);
   }
 
@@ -73,6 +93,13 @@ export class CharacterMovement {
 
   step(intent: MoveIntent, dt: number): void {
     this.updateTimers(intent, dt);
+    this.climber.tick(dt);
+    if (!this.climber.active) this.tryClimb(intent);
+    if (this.climber.active) this.stepClimb(intent, dt);
+    else this.stepUpright(intent, dt);
+  }
+
+  private stepUpright(intent: MoveIntent, dt: number): void {
     if (this.grounded) this.steerOnGround(intent, dt);
     else this.steerInAir(intent, dt);
     this.updateJump(intent, dt);
@@ -87,6 +114,81 @@ export class CharacterMovement {
       verticalSpeed: this.velocity.y,
       timeSinceLanding: this.sinceLanding,
     });
+    this.rightBody(dt);
+  }
+
+  private tryClimb(intent: MoveIntent): void {
+    const { climber, centre } = this;
+    centre.copy(this.position).addScaledVector(UP, bodyHeight);
+    if (this.grounded) {
+      const limb = climber.offer(centre, this.yaw);
+      this.canClimb = limb !== null;
+      if (!limb || !intent.actionPressed) return;
+      climber.climbOn(limb, centre, this.velocity, this.attitude);
+    } else {
+      this.canClimb = false;
+      if (!climber.catchInAir(centre, this.velocity, this.attitude, intent.x, intent.z)) return;
+    }
+    this.grounded = false;
+    this.canClimb = false;
+    this.crouchTime = -1;
+    this.sinceJumpPressed = 1;
+    this.sinceGrounded = 1;
+    this.charge = 0;
+    this.yawRate = 0;
+    this.airProgress = this.landingIn = 0;
+    this.groundNormal.copy(UP);
+  }
+
+  private stepClimb(intent: MoveIntent, dt: number): void {
+    const { climber } = this;
+    const exit = climber.step(intent, dt);
+    this.attitude.copy(climber.attitude);
+    this.position.copy(climber.centre).addScaledVector(UP, -bodyHeight);
+    this.velocity.copy(climber.velocity);
+    if (exit) this.leaveTree(exit);
+    this.placeRoot();
+    if (exit) return;
+    // The camera reads this as the way to look: into the bark.
+    this.yaw = Math.atan2(-climber.normal.x, -climber.normal.z);
+    if (climber.phase === 'windUp') this.state = 'crouch';
+    else if (climber.phase !== 'hold') this.state = climber.phase === 'grab' ? 'grab' : 'dismount';
+    else this.state = climber.forwardSpeed === 0 && climber.leftSpeed === 0 ? 'cling' : 'climb';
+  }
+
+  private leaveTree(exit: ClimbExit): void {
+    this.yaw = this.climber.exitYaw;
+    this.leftAttitude.copy(this.attitude);
+    this.righting = 0;
+    this.airTime = 0;
+    this.sinceJumpPressed = 1;
+    if (exit === 'stand') {
+      this.righting = 1;
+      this.grounded = true;
+      this.state = 'idle';
+      return;
+    }
+    this.rightingTime = exit === 'leap' ? climbingConfig.leap.turn : climbingConfig.drop.turn;
+    this.leaping = this.fullLeap = exit === 'leap';
+    this.jumpCut = false;
+    this.state = exit === 'leap' ? 'rise' : 'fall';
+  }
+
+  /** Turns feet-down about the middle of the body, as a falling cat does. */
+  private rightBody(dt: number): void {
+    this.attitude.setFromAxisAngle(UP, this.yaw);
+    if (this.righting < 1) {
+      this.righting = Math.min(this.righting + dt / this.rightingTime, 1);
+      this.upright.copy(this.attitude);
+      this.attitude.slerpQuaternions(this.leftAttitude, this.upright, MathUtils.smoothstep(this.righting, 0, 1));
+    }
+    this.placeRoot();
+  }
+
+  private placeRoot(): void {
+    this.root.copy(this.position);
+    if (this.righting >= 1 && !this.climber.active) return;
+    this.root.addScaledVector(UP, bodyHeight).sub(this.centre.copy(UP).applyQuaternion(this.attitude).multiplyScalar(bodyHeight));
   }
 
   private updateTimers(intent: MoveIntent, dt: number): void {
@@ -180,6 +282,7 @@ export class CharacterMovement {
     this.sinceGrounded = 1;
     this.velocity.y = LAUNCH_SPEED + climbing * 0.3;
     this.leaping = true;
+    this.fullLeap = false;
     this.airTime = 0;
     if (Math.hypot(intent.x, intent.z) > 0.3) {
       // A pounce goes somewhere: the hind legs drive forward as well as up.
@@ -194,7 +297,7 @@ export class CharacterMovement {
   private applyGravity(intent: MoveIntent, dt: number): void {
     const { riseGravity, fallGravity, cutGravity, terminalSpeed } = config.jump;
     const rising = this.velocity.y > 0;
-    if (rising && !intent.jumpHeld) this.jumpCut = true;
+    if (rising && !intent.jumpHeld && !this.fullLeap) this.jumpCut = true;
     const gravity = rising ? riseGravity * (this.jumpCut ? cutGravity : 1) : fallGravity;
     this.velocity.y = Math.max(this.velocity.y - gravity * dt, -terminalSpeed);
   }
@@ -259,7 +362,7 @@ export class CharacterMovement {
 
   private fly(dt: number): void {
     this.position.addScaledVector(this.velocity, dt);
-    this.body.resolve(this.position, this.velocity, this.yaw, 0, false);
+    this.body.resolve(this.position, this.velocity, this.yaw, 0, false, MathUtils.smoothstep(this.righting, 0, 1));
     if (this.velocity.y > 0) return;
     const ground = this.sensor.read(this.position, 0.01);
     if (ground?.walkable && this.position.y <= ground.height + 0.01) this.touchDown(ground);

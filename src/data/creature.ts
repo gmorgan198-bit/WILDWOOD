@@ -11,6 +11,34 @@ export const creatureConfig = {
   },
   /** Speeds between which one gait blends into the next. */
   gaitBlend: { idleToWalk: [0.03, 0.22], walkToJog: [0.55, 1.05], jogToSprint: [2.0, 3.6], sprintToCharge: [5.4, 8.2] },
+  /**
+   * Climbing clips: bark covered by one cycle in metres, and when each paw holds.
+   * Printed by build.py and set in motion.py; the two must agree.
+   */
+  climb: {
+    cycle: { climb: 0.386, climbDown: 0.321, side: 0.157, scramble: 0.692 },
+    /** Never fewer cycles a second than this while moving; short steps instead. */
+    slowest: 0.6,
+    steps: { duty: 0.7, hind: [0, 0.5], fore: [0.25, 0.75] },
+    bounds: { duty: 0.52, hind: [0, 0.07], fore: [0.46, 0.55] },
+    /** Forward speeds between which climbing becomes a scramble. */
+    toScramble: [0.65, 1.15],
+    blendRate: 14,
+    leaveSeconds: 0.25,
+    grip: {
+      /** Progress through a grab when the fore and hind paws take hold. */
+      grabFore: 0.56, grabHind: 0.84,
+      /** Progress through stepping off when the forepaws let go. */
+      stepOff: 0.22,
+      /** A resting paw this far out of place takes a small step. */
+      restless: 0.075, stepSeconds: 0.26, stepLift: 0.03,
+      /** A holding paw stretched further than this lets go. */
+      stretch: 0.075,
+      /** So does one whose limb falls this far short of its hold. */
+      short: 0.006,
+      settle: 13,
+    },
+  },
   /** How fast clip weights move to their targets, per second. */
   blendRate: { ground: 9, launch: 34, air: 20 },
   /** Gallop phase where the forepaws touch down, so running landings flow on. */

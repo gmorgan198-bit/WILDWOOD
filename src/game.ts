@@ -10,6 +10,9 @@ import { FollowCamera } from './render/followCamera';
 import { addLighting, type Lighting } from './render/lighting';
 import { type Interactable, nearestInteractable } from './world/interaction';
 import { createLayout, groundHeight } from './world/layout';
+import { addGrove } from './world/groveScene';
+import { Limb } from './world/limb';
+import { LimbIndex } from './world/limbIndex';
 import { addTestScene, type TestScene } from './world/testScene';
 
 /** Wires the parts together. Each part does its own work. */
@@ -23,10 +26,11 @@ export class Game {
   private readonly animator: CreatureAnimator;
   private nearby: Interactable | null = null;
 
-  private constructor(physics: PhysicsWorld, rig: CreatureRig, private readonly input: PlayerInput, preferences: Preferences) {
+  private constructor(physics: PhysicsWorld, limbs: readonly Limb[], rig: CreatureRig, private readonly input: PlayerInput, preferences: Preferences) {
     this.lighting = addLighting(this.scene);
     this.world = addTestScene(this.scene, createLayout());
-    this.movement = new CharacterMovement(physics, new Vector3(0, groundHeight(0, 0) + 0.1, 0));
+    addGrove(this.scene, limbs);
+    this.movement = new CharacterMovement(physics, new Vector3(0, groundHeight(0, 0) + 0.1, 0), new LimbIndex(limbs));
     this.character = new CharacterInterpolator(this.movement);
     this.animator = new CreatureAnimator(rig, physics);
     this.scene.add(this.animator.node);
@@ -34,16 +38,19 @@ export class Game {
   }
 
   static async create(input: PlayerInput, preferences: Preferences): Promise<Game> {
-    const [physics, rig] = await Promise.all([PhysicsWorld.create(createLayout()), CreatureRig.load()]);
-    return new Game(physics, rig, input, preferences);
+    const layout = createLayout();
+    const limbs = layout.limbs.map((limb) => new Limb(limb));
+    const [physics, rig] = await Promise.all([PhysicsWorld.create(layout, limbs), CreatureRig.load()]);
+    return new Game(physics, limbs, rig, input, preferences);
   }
 
   step(seconds: number): void {
     this.character.capture();
-    this.movement.step(this.input.readMove(this.camera.yaw), seconds);
+    const pressed = this.input.readAction();
+    if (pressed) this.nearby?.interact(this.movement.position);
+    this.movement.step(this.input.readMove(this.camera.yaw, pressed && !this.nearby), seconds);
     this.world.step(seconds);
-    this.nearby = nearestInteractable(this.movement.position, this.world.interactables);
-    if (this.input.readAction()) this.nearby?.interact(this.movement.position);
+    this.nearby = this.movement.climber.active ? null : nearestInteractable(this.movement.position, this.world.interactables);
   }
 
   /** Brings visuals up to the current moment, ready to draw. */
@@ -53,6 +60,11 @@ export class Game {
     this.animator.update(view, seconds);
     this.camera.update(this.input.readLook(), view, seconds);
     this.lighting.follow(view.position);
-    this.input.offerAction(this.nearby?.label ?? null);
+    this.input.offerAction(this.nearby?.label ?? this.climbLabel());
+  }
+
+  private climbLabel(): string | null {
+    if (this.movement.climber.phase === 'hold') return 'Drop';
+    return this.movement.canClimb ? 'Climb' : null;
   }
 }
