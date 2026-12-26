@@ -1,13 +1,12 @@
 import './style.css';
-import { Scene } from 'three';
 import { startLoop } from './core/loop';
+import { loadPreferences } from './core/preferences';
 import { DebugOverlay } from './debug/overlay';
-import { TouchLook } from './input/touchLook';
-import { addLighting } from './render/lighting';
-import { OrbitCamera } from './render/orbitCamera';
+import { Game } from './game';
+import { PlayerInput } from './input/playerInput';
 import { createRenderer, keepSized } from './render/renderer';
 import { setUpFullscreen } from './ui/fullscreen';
-import { addTestScene } from './world/testScene';
+import { setUpSettings } from './ui/settingsPanel';
 
 function element<T extends HTMLElement>(id: string): T {
   const found = document.getElementById(id);
@@ -15,36 +14,43 @@ function element<T extends HTMLElement>(id: string): T {
   return found as T;
 }
 
-function start(): void {
+async function start(): Promise<void> {
   const canvas = element<HTMLCanvasElement>('view');
+  const debug = element('debug');
+  const preferences = loadPreferences();
   const renderer = createRenderer(canvas);
-  const orbit = new OrbitCamera();
-  const look = new TouchLook(canvas);
-  const overlay = new DebugOverlay(element('debug'), renderer);
-  const scene = new Scene();
-  addLighting(scene);
-  const world = addTestScene(scene);
-
   setUpFullscreen(element<HTMLButtonElement>('fullscreen'));
-  keepSized(renderer, (aspect) => orbit.resize(aspect));
+  setUpSettings(element<HTMLButtonElement>('settings'), element<HTMLFormElement>('settings-panel'), debug, preferences);
+
+  const input = new PlayerInput({
+    view: canvas,
+    stickZone: element('stick-zone'),
+    stickBase: element('stick'),
+    stickKnob: element('knob'),
+    jump: element<HTMLButtonElement>('jump'),
+    sprint: element<HTMLButtonElement>('sprint'),
+    action: element<HTMLButtonElement>('action'),
+  }, preferences);
+
+  const game = await Game.create(input, preferences);
+  const overlay = new DebugOverlay(debug, renderer, game.character.view);
+  keepSized(renderer, (aspect) => game.camera.resize(aspect));
+  element('loading').hidden = true;
 
   startLoop({
-    step: (stepSeconds) => world.step(stepSeconds),
-    render: (alpha, frameSeconds) => {
-      world.interpolate(alpha);
-      orbit.update(look.consume(), frameSeconds);
+    step: (seconds) => game.step(seconds),
+    render: (alpha, seconds) => {
+      game.present(alpha, seconds);
       renderer.info.reset();
-      renderer.render(scene, orbit.camera);
+      renderer.render(game.scene, game.camera.camera);
     },
     measure: (intervalMs, cpuMs) => overlay.record(intervalMs, cpuMs),
   });
 }
 
-try {
-  start();
-} catch (error) {
+start().catch((error: unknown) => {
   console.error(error);
   const fatal = element('fatal');
   fatal.textContent = `Wildwood could not start: ${error instanceof Error ? error.message : String(error)}`;
   fatal.hidden = false;
-}
+});

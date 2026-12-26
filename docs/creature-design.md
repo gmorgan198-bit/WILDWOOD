@@ -1,0 +1,65 @@
+# Protagonist design
+
+Status: approved with a big-cat influence, then rigged and animated. The name "Sorrel" is a working title.
+
+## Identity
+A solitary canopy hunter: a small climbing cat's power on a glider's frame. No
+single real animal: the parts below should read as one plausible species.
+
+| Feature | Design | Why |
+|---|---|---|
+| Silhouette | Long low body, heavy shoulders that ride high, tucked waist, rounded ears | Recognisable from behind, where the player mostly looks |
+| Forked rudder tail | Slim furred tail ending in two feathered lobes | Signature. Steers in flight, balances on branches. Not a bushy squirrel tail |
+| Autumn-leaf membranes | Bark-brown on top, glowing russet with leaf veins below | Hidden at rest, revealed when gliding |
+| Lichen crest | Pale ridge from brow to shoulders | Can lift or flatten with mood |
+| Rosette coat | Broken dark rings with warm centres, pale flecks on the spine | The big-cat nod, and camouflage in leaf light |
+| Face | Broad short muzzle, whisker pads, tear lines, amber eyes, pale swept cheeks | Expressive without being cartoonish |
+| Paws | Broad cat paws, but with an opposable thumb and hooked claws | Reads as a climber, grips vines and branches |
+
+## Size (metres)
+Head and body 0.55, back height 0.34, tail about 0.65, glide span about 0.65.
+World scale is 1 unit to 1 metre.
+
+## Palette
+Bark `5d5044`, umber `382e28`, lichen `a3a48f`, cream `cdbfa3`,
+russet `c4683a`, vein `7a3520`, amber `b8772a`.
+
+## Movement character
+Runs like a jungle cat: stalking walk, light trot, and a gallop whose back coils
+and springs open each stride. Climbs like a monkey (next stages): hand over hand,
+using the thumbs. Glides on the membranes, steering with the forked tail.
+
+## Membranes
+- Main sheet: flank to a cartilage spur behind the wrist, back to the ankle.
+- Front web: neck to wrist, for steering.
+- Rebuilt from the skeleton every frame (`src/character/animation/membrane.ts`),
+  not skinned. It stays attached in any pose, pleats when folded, billows with
+  airflow and fills more on the outside of a turn.
+- `spread` runs from 0 folded to 1 full. Leaps use part of it; gliding will use 1.
+
+## Rig
+40 bones, all resting unrotated so X is pitch, Y yaw and Z roll. The final model
+must keep these bone names and rest positions.
+Layers run in order: clips, spine and head and tail and ears and blink, body
+tilt, foot placement, membranes. Gameplay never reads the animation.
+
+## Budget
+Final model: 35k triangles close up, with 15k and 5k LODs, 4 materials or fewer,
+2K textures as KTX2. Fur: textured fur cards at ruff, tail and elbows, plus a
+few shell layers on the high setting only, subject to phone measurements.
+The stand-in has about 32k triangles, one 1K texture, and is 1.1 MB.
+
+## Missing for the final model
+| Asset | Needed for | Source |
+|---|---|---|
+| Sculpted, clean-topology mesh with UVs | Smooth deformation, texture detail | Artist |
+| Colour, normal, roughness and fur-flow textures | Layered fur, skin, claws | Artist |
+| Fur cards | Ruff, tail, elbows, crest | Artist |
+| Facial shapes: blink, brow, snarl, cheek | Expression | Artist |
+| Refined skin weights and corrective shapes | Shoulders and hips at full stretch | Artist |
+| Clips: glide, climb, swim, groom | Their own stages | Scripted, then artist polish |
+| Polish of idle, walk, jog, sprint, crouch, rise, fall, land | Personality | Artist |
+
+## Stand-in limits
+Fur is a painted texture over modelled clumps, not layered hair. The mouth does
+not open. Blinking is the only facial movement. Expressions need the final model.

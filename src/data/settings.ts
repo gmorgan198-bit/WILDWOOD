@@ -10,28 +10,35 @@ export const loopSettings = {
 export const renderSettings = {
   maxPixelRatio: 1.5,
   antialias: true,
-  shadowMapSize: 1024,
+  shadowMapSize: 2048,
   /** Half-width of the area around the origin that receives shadows, in metres. */
-  shadowExtent: 18,
+  shadowExtent: 7,
   exposure: 1,
 } as const;
 
 export const cameraSettings = {
-  fovDegrees: 50,
-  near: 0.1,
+  fovDegrees: 52,
+  /** Extra degrees of view at a full sprint. */
+  sprintFov: 7,
+  near: 0.05,
   far: 200,
-  target: [0, 1.6, 0],
-  startYaw: 0.6,
-  startPitch: 0.28,
-  startDistance: 11,
-  minPitch: 0.08,
-  maxPitch: 1.35,
-  minDistance: 5,
-  maxDistance: 14,
-  /** Radians turned by dragging across the full screen height. */
+  /** Point above the character's feet that the camera looks at. */
+  focusHeight: 0.42,
+  startPitch: 0.24,
+  minPitch: -0.25,
+  maxPitch: 1.3,
+  minDistance: 1,
+  maxDistance: 5,
+  /** Radians turned by dragging across the full screen height, at sensitivity 1. */
   radiansPerScreenHeight: 3.2,
-  /** Higher follows the finger more tightly. */
-  damping: 14,
+  /** Higher sticks closer to the character. */
+  followDamping: 16,
+  heightDamping: 8,
+  returnDamping: 5,
+  collisionRadius: 0.12,
+  /** Automatic turn behind the character: seconds after the last touch, and rate. */
+  followDelay: 1.1,
+  followRate: 1.5,
 } as const;
 
 /** Budget from CLAUDE.md. The overlay flags anything over it. */

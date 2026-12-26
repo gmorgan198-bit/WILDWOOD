@@ -5,7 +5,7 @@ export default defineConfig({
   base: './',
   build: {
     target: 'es2022',
-    // three.js alone is over Vite's default 500 kB warning.
-    chunkSizeWarningLimit: 900,
+    // Rapier embeds its WebAssembly in the script: about 1.8 MB once compressed.
+    chunkSizeWarningLimit: 5200,
   },
 });
