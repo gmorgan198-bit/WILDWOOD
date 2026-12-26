@@ -1,0 +1,45 @@
+import type { WebGLRenderer } from 'three';
+import { budget } from '../data/settings';
+
+const REFRESH_MS = 500;
+
+/** Text overlay, updated twice a second so it barely affects what it measures. */
+export class DebugOverlay {
+  private frames = 0;
+  private elapsedMs = 0;
+  private worstMs = 0;
+  private cpuTotalMs = 0;
+
+  constructor(
+    private readonly element: HTMLElement,
+    private readonly renderer: WebGLRenderer,
+  ) {
+    element.textContent = 'measuring...';
+  }
+
+  record(intervalMs: number, cpuMs: number): void {
+    this.frames++;
+    this.elapsedMs += intervalMs;
+    this.worstMs = Math.max(this.worstMs, intervalMs);
+    this.cpuTotalMs += cpuMs;
+    if (this.elapsedMs >= REFRESH_MS) this.show();
+  }
+
+  private show(): void {
+    const { calls, triangles } = this.renderer.info.render;
+    const { width, height } = this.renderer.domElement;
+    const averageMs = this.elapsedMs / this.frames;
+    this.element.textContent = [
+      `fps        ${(1000 / averageMs).toFixed(0)}`,
+      `frame      ${averageMs.toFixed(1)} ms (worst ${this.worstMs.toFixed(1)})`,
+      `cpu        ${(this.cpuTotalMs / this.frames).toFixed(1)} ms`,
+      `draw calls ${calls}${calls > budget.drawCalls ? ' OVER' : ''}`,
+      `triangles  ${triangles.toLocaleString('en-GB')}${triangles > budget.triangles ? ' OVER' : ''}`,
+      `render     ${width}x${height} @${this.renderer.getPixelRatio()}`,
+    ].join('\n');
+    this.frames = 0;
+    this.elapsedMs = 0;
+    this.worstMs = 0;
+    this.cpuTotalMs = 0;
+  }
+}
