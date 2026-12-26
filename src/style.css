@@ -35,20 +35,145 @@ html, body {
 }
 
 button {
-  position: fixed;
-  right: calc(8px + env(safe-area-inset-right));
-  min-height: 48px;
-  padding: 0 18px;
   border: 1px solid rgb(230 235 228 / 35%);
   border-radius: 6px;
-  background: rgb(10 15 12 / 70%);
+  background: rgb(10 15 12 / 60%);
   color: inherit;
   font: inherit;
   touch-action: manipulation;
 }
 
-#fullscreen { top: calc(8px + env(safe-area-inset-top)); }
-#pose { bottom: calc(16px + env(safe-area-inset-bottom)); }
+#top-buttons {
+  position: fixed;
+  top: calc(8px + env(safe-area-inset-top));
+  right: calc(8px + env(safe-area-inset-right));
+  display: flex;
+  gap: 8px;
+}
+
+#top-buttons button {
+  min-height: 44px;
+  padding: 0 14px;
+  font-size: 14px;
+}
+
+#stick-zone {
+  position: fixed;
+  left: 0;
+  bottom: 0;
+  width: 44%;
+  height: 78%;
+  touch-action: none;
+}
+
+/* Centred on the point where the thumb lands. */
+#stick {
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  opacity: 0;
+  transition: opacity 0.12s;
+  pointer-events: none;
+}
+
+#stick.active { opacity: 1; }
+
+#stick::before, #knob::before {
+  content: '';
+  position: absolute;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+}
+
+#stick::before {
+  width: 132px;
+  height: 132px;
+  border: 2px solid rgb(230 235 228 / 35%);
+  background: rgb(10 15 12 / 25%);
+}
+
+#knob { position: absolute; }
+
+#knob::before {
+  width: 56px;
+  height: 56px;
+  background: rgb(230 235 228 / 55%);
+}
+
+.control {
+  position: fixed;
+  border-radius: 50%;
+  touch-action: none;
+}
+
+.control.pressed, .control.on { background: rgb(150 110 60 / 75%); }
+
+#jump {
+  right: calc(26px + env(safe-area-inset-right));
+  bottom: calc(26px + env(safe-area-inset-bottom));
+  width: 92px;
+  height: 92px;
+}
+
+#sprint {
+  right: calc(134px + env(safe-area-inset-right));
+  bottom: calc(22px + env(safe-area-inset-bottom));
+  width: 70px;
+  height: 70px;
+  font-size: 14px;
+}
+
+#action {
+  right: calc(110px + env(safe-area-inset-right));
+  bottom: calc(108px + env(safe-area-inset-bottom));
+  width: 70px;
+  height: 70px;
+  font-size: 14px;
+}
+
+#settings-panel {
+  position: fixed;
+  top: calc(60px + env(safe-area-inset-top));
+  right: calc(8px + env(safe-area-inset-right));
+  display: grid;
+  gap: 4px;
+  max-height: calc(100% - 72px);
+  padding: 10px 16px;
+  overflow-y: auto;
+  border-radius: 8px;
+  background: rgb(10 15 12 / 92%);
+  font-size: 14px;
+}
+
+#settings-panel label {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 40px;
+}
+
+#settings-panel input[type='range'] {
+  width: 150px;
+  margin-left: auto;
+  accent-color: #b8772a;
+}
+
+#settings-panel input[type='checkbox'] {
+  width: 22px;
+  height: 22px;
+  accent-color: #b8772a;
+}
+
+#loading {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: #1d2620;
+  font-size: 18px;
+}
 
 #rotate {
   position: fixed;

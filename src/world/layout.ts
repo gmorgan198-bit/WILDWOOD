@@ -1,0 +1,85 @@
+import { MathUtils } from 'three';
+
+/**
+ * Where everything in the test world is, as plain data. Rendering and physics
+ * both build from this, so what you see is what you collide with.
+ */
+export interface Tree { x: number; y: number; z: number; scale: number; yaw: number; tint: number }
+export interface Rock { x: number; y: number; z: number; size: [number, number, number]; turn: [number, number, number] }
+export interface Block { position: [number, number, number]; size: [number, number, number]; pitch: number }
+export interface Log { position: [number, number, number]; radius: number; length: number; yaw: number }
+
+export interface WorldLayout { trees: Tree[]; rocks: Rock[]; blocks: Block[]; logs: Log[] }
+
+export const GROUND_SIZE = 160;
+export const GROUND_SEGMENTS = 120;
+/** Trunk shape at scale 1, shared by the mesh and its collider. */
+export const TRUNK = { height: 5, bottom: 0.34, top: 0.16 } as const;
+export const SWING_FRAME = { x: -3.5, z: -4 } as const;
+
+const WORLD_RADIUS = 58;
+
+export function groundHeight(x: number, z: number): number {
+  const rolling = Math.sin(x * 0.16) * Math.cos(z * 0.13) * 0.9 + Math.sin((x + z) * 0.37) * 0.18;
+  return rolling * MathUtils.smoothstep(Math.hypot(x, z), 2, 12);
+}
+
+export function createLayout(): WorldLayout {
+  const random = seededRandom(7);
+  const place = (inner: number): [number, number, number] => {
+    for (;;) {
+      const radius = Math.sqrt(MathUtils.lerp(inner ** 2, WORLD_RADIUS ** 2, random()));
+      const angle = random() * Math.PI * 2;
+      const x = Math.cos(angle) * radius;
+      const z = Math.sin(angle) * radius;
+      // Keep the obstacle course clear.
+      if (x > 4 && x < 21 && z > -9 && z < 8) continue;
+      return [x, groundHeight(x, z), z];
+    }
+  };
+
+  const trees = Array.from({ length: 140 }, (): Tree => {
+    const [x, y, z] = place(9);
+    return { x, y, z, scale: 0.75 + random() * 0.7, yaw: random() * Math.PI * 2, tint: random() };
+  });
+  const rocks = Array.from({ length: 50 }, (): Rock => {
+    const [x, y, z] = place(5);
+    return {
+      x, y, z,
+      size: [0.6 + random(), 0.4 + random() * 0.6, 0.6 + random()],
+      turn: [random() * 3, random() * 3, random() * 3],
+    };
+  });
+
+  // Obstacle course: ramps to run up, then blocks to jump onto.
+  const ramp = (x: number, degrees: number): Block => ({
+    position: [x, groundHeight(x, 2) + Math.sin(MathUtils.degToRad(degrees)) * 2 - 0.12, 2],
+    size: [1.8, 0.3, 4.4],
+    pitch: MathUtils.degToRad(degrees),
+  });
+  const step = (x: number, height: number): Block => ({
+    position: [x, groundHeight(x, -5) + height - 0.75, -5],
+    size: [1.7, 1.5, 1.7],
+    pitch: 0,
+  });
+  return {
+    trees,
+    rocks,
+    blocks: [ramp(7, 15), ramp(10, 28), ramp(13, 40), ramp(16, 60), step(7, 0.1), step(9.3, 0.4), step(11.6, 0.8), step(13.9, 1.15)],
+    logs: [
+      { position: [2.5, 0.16, 4.5], radius: 0.18, length: 3, yaw: 0.3 },
+      { position: [-3, groundHeight(-3, 5) + 0.24, 5], radius: 0.27, length: 3.6, yaw: -0.5 },
+    ],
+  };
+}
+
+/** Mulberry32: the same layout every load, so measurements are comparable. */
+function seededRandom(seed: number): () => number {
+  let state = seed;
+  return () => {
+    state = (state + 0x6d2b79f5) | 0;
+    let t = Math.imul(state ^ (state >>> 15), 1 | state);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}

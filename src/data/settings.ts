@@ -17,21 +17,28 @@ export const renderSettings = {
 } as const;
 
 export const cameraSettings = {
-  fovDegrees: 40,
+  fovDegrees: 52,
+  /** Extra degrees of view at a full sprint. */
+  sprintFov: 7,
   near: 0.05,
   far: 200,
-  target: [0, 0.32, -0.1],
-  startYaw: 0.75,
-  startPitch: 0.2,
-  startDistance: 1.9,
-  minPitch: -0.12,
-  maxPitch: 1.35,
-  minDistance: 0.6,
-  maxDistance: 14,
-  /** Radians turned by dragging across the full screen height. */
+  /** Point above the character's feet that the camera looks at. */
+  focusHeight: 0.42,
+  startPitch: 0.24,
+  minPitch: -0.25,
+  maxPitch: 1.3,
+  minDistance: 1,
+  maxDistance: 5,
+  /** Radians turned by dragging across the full screen height, at sensitivity 1. */
   radiansPerScreenHeight: 3.2,
-  /** Higher follows the finger more tightly. */
-  damping: 14,
+  /** Higher sticks closer to the character. */
+  followDamping: 16,
+  heightDamping: 8,
+  returnDamping: 5,
+  collisionRadius: 0.12,
+  /** Automatic turn behind the character: seconds after the last touch, and rate. */
+  followDelay: 1.1,
+  followRate: 1.5,
 } as const;
 
 /** Budget from CLAUDE.md. The overlay flags anything over it. */

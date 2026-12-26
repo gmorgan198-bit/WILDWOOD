@@ -1,9 +1,10 @@
 import type { WebGLRenderer } from 'three';
+import type { CharacterView } from '../character/character';
 import { budget } from '../data/settings';
 
-const REFRESH_MS = 500;
+const REFRESH_MS = 250;
 
-/** Text overlay, updated twice a second so it barely affects what it measures. */
+/** Text overlay, updated four times a second so it barely affects what it measures. */
 export class DebugOverlay {
   private frames = 0;
   private elapsedMs = 0;
@@ -13,6 +14,7 @@ export class DebugOverlay {
   constructor(
     private readonly element: HTMLElement,
     private readonly renderer: WebGLRenderer,
+    private readonly character: CharacterView,
   ) {
     element.textContent = 'measuring...';
   }
@@ -28,6 +30,8 @@ export class DebugOverlay {
   private show(): void {
     const { calls, triangles } = this.renderer.info.render;
     const { width, height } = this.renderer.domElement;
+    const { speed, verticalSpeed, grounded, groundNormal, state } = this.character;
+    const slope = Math.round((Math.acos(Math.min(groundNormal.y, 1)) * 180) / Math.PI);
     const averageMs = this.elapsedMs / this.frames;
     this.element.textContent = [
       `fps        ${(1000 / averageMs).toFixed(0)}`,
@@ -36,6 +40,9 @@ export class DebugOverlay {
       `draw calls ${calls}${calls > budget.drawCalls ? ' OVER' : ''}`,
       `triangles  ${triangles.toLocaleString('en-GB')}${triangles > budget.triangles ? ' OVER' : ''}`,
       `render     ${width}x${height} @${this.renderer.getPixelRatio()}`,
+      `velocity   ${speed.toFixed(1)} m/s, up ${verticalSpeed.toFixed(1)}`,
+      `grounded   ${grounded ? `yes, slope ${slope}°` : 'no'}`,
+      `state      ${state}`,
     ].join('\n');
     this.frames = 0;
     this.elapsedMs = 0;

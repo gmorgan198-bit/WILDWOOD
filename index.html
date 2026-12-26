@@ -10,9 +10,27 @@
   </head>
   <body>
     <canvas id="view"></canvas>
+    <div id="stick-zone"><div id="stick"><div id="knob"></div></div></div>
     <pre id="debug" aria-hidden="true"></pre>
-    <button id="fullscreen" type="button">Fullscreen</button>
-    <button id="pose" type="button" hidden></button>
+
+    <div id="top-buttons">
+      <button id="settings" type="button" aria-expanded="false" aria-controls="settings-panel">Settings</button>
+      <button id="fullscreen" type="button">Fullscreen</button>
+    </div>
+    <button id="action" class="control" type="button" hidden></button>
+    <button id="sprint" class="control" type="button" aria-pressed="false">Sprint</button>
+    <button id="jump" class="control" type="button">Jump</button>
+
+    <form id="settings-panel" hidden>
+      <label>Look sensitivity <input name="lookSensitivity" type="range" min="0.3" max="2.5" step="0.1" /></label>
+      <label>Stick sensitivity <input name="stickSensitivity" type="range" min="0.6" max="1.8" step="0.1" /></label>
+      <label>Camera distance <input name="cameraDistance" type="range" min="1" max="5" step="0.1" /></label>
+      <label><input name="invertLook" type="checkbox" /> Invert up and down</label>
+      <label><input name="autoFollow" type="checkbox" /> Camera follows behind</label>
+      <label><input name="debug" type="checkbox" /> Show debug overlay</label>
+    </form>
+
+    <div id="loading">Loading</div>
     <div id="rotate"><p>Rotate your phone to landscape</p></div>
     <div id="fatal" role="alert" hidden></div>
     <script type="module" src="/src/main.ts"></script>
