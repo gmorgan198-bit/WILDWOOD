@@ -42,6 +42,8 @@ export class CharacterMovement {
   private airTime = 0;
   private leaping = false;
   private jumpCut = false;
+  /** 0 at an ordinary sprint, 1 flat out. Kept through a jump. */
+  private charge = 0;
 
   constructor(private readonly physics: PhysicsWorld, spawn: Vector3) {
     this.sensor = new GroundSensor(physics);
@@ -98,13 +100,17 @@ export class CharacterMovement {
     const speed = this.horizontalSpeed;
     let target = 0;
     let wantedRate = 0;
+    let charging = false;
     if (push > 0.01) {
       const offCourse = angleBetween(this.yaw, Math.atan2(intent.x, intent.z));
-      const limit = MathUtils.lerp(config.turn.slow, config.turn.fast, Math.min(speed / config.speed.sprint, 1));
+      charging = intent.sprint && push > 0.3 && speed > config.speed.sprint * 0.85 && Math.abs(offCourse) < config.charge.straight;
+      const { slow, fast, charging: flatOut } = config.turn;
+      const limit = MathUtils.lerp(MathUtils.lerp(slow, fast, Math.min(speed / config.speed.sprint, 1)), flatOut, this.charge);
       wantedRate = MathUtils.clamp(offCourse * config.turn.response, -limit, limit);
       // Slows into sharp turns, then drives out of them.
       target = this.targetSpeed(push, intent.sprint) * Math.max(0.2, Math.cos(offCourse));
     }
+    this.charge = approach(this.charge, charging ? 1 : 0, dt / (charging ? config.charge.build : config.charge.fade));
     this.yawRate = approach(this.yawRate, wantedRate, config.turn.acceleration * dt);
     this.yaw = wrap(this.yaw + this.yawRate * dt);
 
@@ -119,7 +125,7 @@ export class CharacterMovement {
     const { walk, jog, sprint: fast } = config.speed;
     const { jogThreshold } = config;
     let speed: number;
-    if (sprint && push > 0.3) speed = fast;
+    if (sprint && push > 0.3) speed = MathUtils.lerp(fast, config.speed.charge, MathUtils.smoothstep(this.charge, 0, 1));
     else if (push < jogThreshold) speed = walk * Math.max(0.35, push / jogThreshold);
     else speed = MathUtils.lerp(walk, jog, Math.min((push - jogThreshold) / (0.95 - jogThreshold), 1));
     const rise = Math.sin(this.slopeAhead);

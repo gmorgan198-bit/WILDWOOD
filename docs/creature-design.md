@@ -34,6 +34,8 @@ Measured in real cats:
 - Gallop: cheetahs take about 2.4 strides a second at 9 m/s and gain speed by
   reaching further ([Hudson 2012](https://doi.org/10.1242/jeb.066720)). The descent
   is caught by the forelegs first ([Bertram 2009](https://doi.org/10.1098/rsif.2008.0328)).
+- Flat out: about 2.7 strides a second, each a little over four body lengths, close to
+  a cheetah's 3.2 strides and 5.3 m at 17 m/s (same study).
 - Take-off: about 0.15 s of drive, hip muscles before knee and ankle
   ([Zajac 1981](https://doi.org/10.1242/jeb.91.1.73)).
 
@@ -68,7 +70,7 @@ The stand-in has about 32k triangles, one 1K texture, and is 1.1 MB.
 | Facial shapes: blink, brow, snarl, cheek | Expression | Artist |
 | Refined skin weights and corrective shapes | Shoulders and hips at full stretch | Artist |
 | Clips: glide, climb, swim, groom | Their own stages | Scripted, then artist polish |
-| Polish of idle, walk, jog, sprint, launch, bound, leap, fall, land | Personality | Artist |
+| Polish of idle, walk, jog, sprint, charge, launch, bound, leap, fall, land | Personality | Artist |
 
 ## Stand-in limits
 Fur is a painted texture over modelled clumps, not layered hair. The mouth does

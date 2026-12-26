@@ -1,12 +1,12 @@
 # Devlog
 
 ## Status
-Creature rig and Stage 2 (movement): built and deployed, tuned after the first phone
-feedback, waiting for a retest.
+Creature rig and Stage 2 (movement): built and deployed, feel approved on the phone.
+Full-speed gallop added since, waiting for a phone test.
 
 ## Done
 - M1 foundation: Vite, strict TypeScript, three.js, GitHub Pages deploy.
-- Creature: big-cat restyle, 40-bone rig, nine clips, live membranes, blinking,
+- Creature: big-cat restyle, 40-bone rig, ten clips, live membranes, blinking,
   gaze, tail, ear and spine motion, paws fitted to the ground.
 - Movement: walk, jog, sprint, variable jump, air control, slopes, landing.
 - Follow camera with collision, floating stick, jump, sprint, context action,
@@ -16,6 +16,8 @@ feedback, waiting for a retest.
 
 - Weight pass after phone feedback: slower cadence with longer strides, gentler
   acceleration, and a new pounce (load, drive, stretch, tuck, forepaws land first).
+- Full-speed gallop: a held sprint builds from 5.2 to 8.6 m/s on straight runs, with
+  longer strides and a wider view. Sharp turns spend it. Jumps keep it.
 
 ## Decisions
 - The leap is one clip timed to the predicted touchdown, so the forepaws reach for
@@ -38,5 +40,9 @@ feedback, waiting for a retest.
 - Tree crowns have no collision, so the camera can pass through leaves.
 
 ## Next
-1. Phone test and tuning of feel.
-2. Climbing and leaping between trunks, then gliding.
+1. Phone test of the full-speed gallop.
+2. Stage 3, climbing: trunks (up, diagonal, around), under branches, resting,
+   branch walking, running, balancing, crawling, hanging, dropping and leaping.
+   Tagged surfaces and anchors, nearby-only queries, no snapping. Test area with at
+   least three trees joined by branches.
+3. Gliding.

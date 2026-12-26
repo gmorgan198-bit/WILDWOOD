@@ -13,12 +13,13 @@ const check = (name, ok, detail) => {
 };
 
 try {
-  const { Vector3 } = await load('three');
+  const { MathUtils, Vector3 } = await load('three');
   const { createLayout } = await load('/src/world/layout.ts');
   const { PhysicsWorld } = await load('/src/physics/physicsWorld.ts');
   const { CharacterMovement } = await load('/src/character/characterMovement.ts');
   const { movementConfig: config } = await load('/src/data/movement.ts');
-  const physics = await PhysicsWorld.create(createLayout());
+  const layout = createLayout();
+  const physics = await PhysicsWorld.create(layout);
   const DT = 1 / 60;
   const still = { x: 0, z: 0, sprint: false, jumpHeld: false, jumpPressed: false };
   const spawn = (x = 0, z = 0, y = 3) => new CharacterMovement(physics, new Vector3(x, y, z));
@@ -29,6 +30,21 @@ try {
     }
     return c;
   };
+  /** A 55 m straight run that stays clear of every obstacle. */
+  const clearLane = () => {
+    const solid = [...layout.trees, ...layout.rocks, ...[...layout.blocks, ...layout.logs].map(({ position: [x, , z] }) => ({ x, z }))];
+    for (let yaw = 0; yaw < Math.PI; yaw += 0.02) {
+      for (let across = -30; across <= 30; across++) {
+        const x = Math.cos(yaw) * across - Math.sin(yaw) * 27, z = -Math.sin(yaw) * across - Math.cos(yaw) * 27;
+        const far = (o) => {
+          const along = MathUtils.clamp((o.x - x) * Math.sin(yaw) + (o.z - z) * Math.cos(yaw), 0, 55);
+          return Math.hypot(o.x - x - Math.sin(yaw) * along, o.z - z - Math.cos(yaw) * along);
+        };
+        if (solid.every((o) => far(o) > 1.5)) return { x, z, yaw };
+      }
+    }
+    throw new Error('no clear lane');
+  };
   const settled = (x, z, y) => run(spawn(x, z, y), 1.5, {});
 
   { // Standing still must be perfectly still.
@@ -38,14 +54,50 @@ try {
     check('no drift at rest', c.position.distanceTo(from) < 1e-4 && c.state === 'idle', `${c.position.distanceTo(from).toExponential(1)} m, ${c.state}`);
   }
   { // Gait speeds and smooth acceleration.
-    for (const [name, intent, speed] of [['walk', { z: 0.5 }, null], ['jog', { z: 1 }, config.speed.jog], ['sprint', { z: -1, sprint: true }, config.speed.sprint]]) {
+    for (const [name, intent, speed, seconds = 2.6] of [['walk', { z: 0.5 }, null], ['jog', { z: 1 }, config.speed.jog], ['sprint', { z: -1, sprint: true }, config.speed.sprint, 1.3]]) {
       const c = settled();
       let last = 0, jump = 0;
-      run(c, 2.6, intent, () => { jump = Math.max(jump, Math.abs(c.horizontalSpeed - last)); last = c.horizontalSpeed; });
+      run(c, seconds, intent, () => { jump = Math.max(jump, Math.abs(c.horizontalSpeed - last)); last = c.horizontalSpeed; });
       const close = speed === null ? c.horizontalSpeed < config.speed.walk * 1.05 : Math.abs(c.horizontalSpeed - speed) < speed * 0.12;
       check(`${name} reached`, close && c.state === name, `${c.horizontalSpeed.toFixed(2)} m/s, ${c.state}`);
       check(`${name} accelerates smoothly`, jump < 0.26, `largest step ${jump.toFixed(3)} m/s`);
     }
+  }
+  { // A held sprint builds to full speed, then a turn or letting go spends it.
+    const start = clearLane();
+    const flat = { x: Math.sin(start.yaw), z: Math.cos(start.yaw), sprint: true };
+    const c = settled(start.x, start.z);
+    c.yaw = start.yaw;
+    let last = 0, jump = 0, reached = 0, time = 0;
+    run(c, 4, flat, () => {
+      time += DT;
+      jump = Math.max(jump, Math.abs(c.horizontalSpeed - last));
+      last = c.horizontalSpeed;
+      if (!reached && last > config.speed.charge * 0.95) reached = time;
+    });
+    check('full speed reached', reached > 1.5 && reached < 4, `${last.toFixed(2)} m/s, 95% after ${reached.toFixed(1)} s`);
+    check('full speed builds smoothly', jump < 0.26, `largest step ${jump.toFixed(3)} m/s`);
+    const from = c.position.clone();
+    let steps = 0;
+    run(c, 3, {}, () => { if (c.horizontalSpeed > 0) steps++; });
+    check('full speed coasts to a stop', c.horizontalSpeed === 0 && steps * DT < 2.4, `${(steps * DT).toFixed(2)} s, ${c.position.distanceTo(from).toFixed(2)} m`);
+  }
+  { // Flat out into every trunk from every side: never through, never flung.
+    let closest = 9, highest = 0;
+    for (const [i, tree] of layout.trees.entries()) {
+      const a = i * 2.4;
+      const c = spawn(tree.x - Math.sin(a) * 3, tree.z - Math.cos(a) * 3, tree.y + 1.5);
+      c.yaw = a;
+      run(c, 0.8, {});
+      c.velocity.set(Math.sin(a) * 8.6, 0, Math.cos(a) * 8.6);
+      const offset = ((i % 7) - 3) * 0.03;
+      run(c, 0.7, { x: Math.sin(a + offset), z: Math.cos(a + offset), sprint: true }, () => {
+        const gap = Math.hypot(c.position.x - tree.x, c.position.z - tree.z) - 0.3 * tree.scale;
+        closest = Math.min(closest, gap);
+        highest = Math.max(highest, c.position.y - tree.y);
+      });
+    }
+    check('trunks are solid at full speed', closest > 0.05, `nearest the bark ${closest.toFixed(2)} m, highest ${highest.toFixed(1)} m`);
   }
   { // Momentum: sprinting stops over a distance, not at once.
     const c = run(settled(), 1.5, { z: 1, sprint: true });

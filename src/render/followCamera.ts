@@ -76,7 +76,8 @@ export class FollowCamera {
     camera.lookAt(this.focus);
 
     const rush = MathUtils.smoothstep(subject.speed, 3, 6);
-    const fov = MathUtils.damp(camera.fov, settings.fovDegrees + rush * settings.sprintFov, 4, seconds);
+    const charge = MathUtils.smoothstep(subject.speed, 5.5, 8.6);
+    const fov = MathUtils.damp(camera.fov, settings.fovDegrees + rush * settings.sprintFov + charge * settings.chargeFov, 4, seconds);
     if (Math.abs(fov - camera.fov) > 0.01) {
       camera.fov = fov;
       camera.updateProjectionMatrix();

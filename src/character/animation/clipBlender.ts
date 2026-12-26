@@ -3,12 +3,12 @@ import { creatureConfig as config } from '../../data/creature';
 import type { CharacterView } from '../character';
 import type { CreatureRig } from './creatureRig';
 
-const NAMES = ['idle', 'walk', 'jog', 'sprint', 'launch', 'bound', 'leap', 'fall', 'land'] as const;
+const NAMES = ['idle', 'walk', 'jog', 'sprint', 'charge', 'launch', 'bound', 'leap', 'fall', 'land'] as const;
 type ClipName = (typeof NAMES)[number];
 type Weights = Record<ClipName, number>;
-const GAITS = ['walk', 'jog', 'sprint'] as const;
+const GAITS = ['walk', 'jog', 'sprint', 'charge'] as const;
 
-const zero = (): Weights => ({ idle: 0, walk: 0, jog: 0, sprint: 0, launch: 0, bound: 0, leap: 0, fall: 0, land: 0 });
+const zero = (): Weights => ({ idle: 0, walk: 0, jog: 0, sprint: 0, charge: 0, launch: 0, bound: 0, leap: 0, fall: 0, land: 0 });
 
 /**
  * Chooses and blends clips. Weights always move smoothly and always sum to one,
@@ -79,14 +79,16 @@ export class ClipBlender {
   }
 
   private chooseGaits(wanted: Weights, speed: number): void {
-    const { idleToWalk, walkToJog, jogToSprint } = config.gaitBlend;
+    const { idleToWalk, walkToJog, jogToSprint, sprintToCharge } = config.gaitBlend;
     const walking = MathUtils.smoothstep(speed, idleToWalk[0], idleToWalk[1]);
     const jogging = MathUtils.smoothstep(speed, walkToJog[0], walkToJog[1]);
     const sprinting = MathUtils.smoothstep(speed, jogToSprint[0], jogToSprint[1]);
+    const charging = MathUtils.smoothstep(speed, sprintToCharge[0], sprintToCharge[1]);
     wanted.idle = 1 - walking;
     wanted.walk = walking * (1 - jogging);
     wanted.jog = jogging * (1 - sprinting);
-    wanted.sprint = sprinting;
+    wanted.sprint = sprinting * (1 - charging);
+    wanted.charge = sprinting * charging;
   }
 
   private easeWeights(wanted: Weights, view: CharacterView, seconds: number): void {

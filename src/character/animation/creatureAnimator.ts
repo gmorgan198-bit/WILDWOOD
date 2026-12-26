@@ -68,7 +68,7 @@ export class CreatureAnimator {
     this.airborne = MathUtils.damp(this.airborne, view.grounded ? 0 : 1, 10, seconds);
 
     const { lean } = config;
-    const weight = MathUtils.clamp(view.speed / 3, 0.15, 1);
+    const weight = MathUtils.clamp(view.speed / 3, 0.15, 1) * (1 + 0.6 * MathUtils.smoothstep(view.speed, 5.2, 8.6));
     const roll = MathUtils.clamp(-view.yawRate * lean.perTurnRate * weight, -lean.max, lean.max);
     const push = MathUtils.clamp(-this.acceleration * lean.perAcceleration, -lean.maxPitch, lean.maxPitch);
     const arc = view.grounded ? 0 : -Math.atan2(view.verticalSpeed, Math.max(view.speed, 2.6)) * (view.verticalSpeed > 0 ? config.arc.rising : config.arc.falling);

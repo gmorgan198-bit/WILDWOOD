@@ -1,6 +1,11 @@
 /** Movement feel. Distances in metres, times in seconds, angles in radians. */
 export const movementConfig = {
-  speed: { walk: 0.5, jog: 1.55, sprint: 5.2 },
+  speed: { walk: 0.5, jog: 1.55, sprint: 5.2, charge: 8.6 },
+  /**
+   * A held sprint builds from `sprint` to `charge` speed. Seconds to get there on a
+   * straight line, and to lose it again. Turns sharper than `straight` spend it.
+   */
+  charge: { build: 1.5, fade: 0.7, straight: 0.5 },
   /** Stick deflection where walking turns into jogging. */
   jogThreshold: 0.7,
 
@@ -10,7 +15,7 @@ export const movementConfig = {
   /** Letting go of the stick: a longer, momentum-keeping stop. */
   coast: { rate: 3.4, max: 6.5 },
 
-  turn: { slow: 8, fast: 3.1, response: 8, acceleration: 55 },
+  turn: { slow: 8, fast: 3.1, charging: 2.3, response: 8, acceleration: 55 },
 
   /** Uphill slows, downhill helps a little. */
   slope: { maxAngle: 0.8, uphillPenalty: 0.55, downhillBonus: 0.15 },
