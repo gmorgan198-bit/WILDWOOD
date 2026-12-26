@@ -1,4 +1,6 @@
 import { MathUtils } from 'three';
+import { createGrove, GROVE } from './grove';
+import type { LimbData } from './limb';
 
 /**
  * Where everything in the test world is, as plain data. Rendering and physics
@@ -9,7 +11,7 @@ export interface Rock { x: number; y: number; z: number; size: [number, number, 
 export interface Block { position: [number, number, number]; size: [number, number, number]; pitch: number }
 export interface Log { position: [number, number, number]; radius: number; length: number; yaw: number }
 
-export interface WorldLayout { trees: Tree[]; rocks: Rock[]; blocks: Block[]; logs: Log[] }
+export interface WorldLayout { trees: Tree[]; rocks: Rock[]; blocks: Block[]; logs: Log[]; limbs: LimbData[] }
 
 export const GROUND_SIZE = 160;
 export const GROUND_SEGMENTS = 120;
@@ -62,9 +64,12 @@ export function createLayout(): WorldLayout {
     size: [1.7, 1.5, 1.7],
     pitch: 0,
   });
+  // Cleared after placing, so everything outside the grove stays where it was.
+  const outside = ({ x, z }: { x: number; z: number }): boolean => Math.hypot(x - GROVE.x, z - GROVE.z) > GROVE.radius;
   return {
-    trees,
-    rocks,
+    trees: trees.filter(outside),
+    rocks: rocks.filter(outside),
+    limbs: createGrove(groundHeight),
     blocks: [ramp(7, 15), ramp(10, 28), ramp(13, 40), ramp(16, 60), step(7, 0.1), step(9.3, 0.4), step(11.6, 0.8), step(13.9, 1.15)],
     logs: [
       { position: [2.5, 0.16, 4.5], radius: 0.18, length: 3, yaw: 0.3 },

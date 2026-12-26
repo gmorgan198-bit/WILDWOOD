@@ -141,6 +141,7 @@ def main(output):
 
     print(f"bones: {len(skeleton.names)}, fur: {len(faces)} triangles, {len(take)} vertices, lowest point {points[:, 1].min():.3f} m")
     print("gait speeds:", {g: round(motion.gait_speed(g), 3) for g in motion.GAITS})
+    print("climb speeds:", {g: round(motion.climb_speed(g), 3) for g in motion.CLIMB})
 
 
 if __name__ == "__main__":

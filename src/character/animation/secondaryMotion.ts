@@ -81,7 +81,7 @@ export class SecondaryMotion {
       add(this.rig.bone(`tail${i + 1}`), MathUtils.clamp(pitch, -0.3, 0.3), MathUtils.clamp(yaw, -config.tail.maxSwing, config.tail.maxSwing));
     }
     // The fork opens in the air, ready to steer.
-    const open = view.grounded ? 0 : 0.18;
+    const open = view.grounded || view.climb.phase !== 'off' ? 0 : 0.18;
     const steer = MathUtils.clamp(view.yawRate * 0.08, -0.25, 0.25);
     add(this.rig.bone('rudderL'), 0, open, steer);
     add(this.rig.bone('rudderR'), 0, -open, steer);

@@ -31,7 +31,7 @@ export class PlayerInput {
   }
 
   /** Intent for one physics step, relative to where the camera faces. */
-  readMove(cameraYaw: number): MoveIntent {
+  readMove(cameraYaw: number, actionPressed: boolean): MoveIntent {
     const { x, y } = this.stick;
     // Letting go of the stick ends a sprint, so it never sticks on by surprise.
     if (this.sprinting && !this.stick.active) this.setSprint(false);
@@ -44,6 +44,10 @@ export class PlayerInput {
       sprint: this.sprinting,
       jumpHeld: this.jumpHeld,
       jumpPressed: this.jumpPressed,
+      actionPressed,
+      stickX: x,
+      stickY: y,
+      viewYaw: cameraYaw,
     };
     this.jumpPressed = false;
     return intent;

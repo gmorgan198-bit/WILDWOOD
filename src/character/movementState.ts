@@ -1,6 +1,6 @@
 import { movementConfig } from '../data/movement';
 
-export type MovementState = 'idle' | 'walk' | 'jog' | 'sprint' | 'crouch' | 'rise' | 'fall' | 'land';
+export type MovementState = 'idle' | 'walk' | 'jog' | 'sprint' | 'crouch' | 'rise' | 'fall' | 'land' | 'grab' | 'climb' | 'cling' | 'dismount';
 
 /** Everything the state decision may look at. */
 export interface MovementFacts {
