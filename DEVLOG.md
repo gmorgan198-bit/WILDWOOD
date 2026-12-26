@@ -2,7 +2,7 @@
 
 ## Status
 Creature rig and Stage 2 (movement): built and deployed, feel approved on the phone.
-Full-speed gallop added since, waiting for a phone test.
+Stage 3 (climbing) is split in three. Part 3A, trunks, is built and waiting for a phone test.
 
 ## Done
 - M1 foundation: Vite, strict TypeScript, three.js, GitHub Pages deploy.
@@ -18,8 +18,17 @@ Full-speed gallop added since, waiting for a phone test.
   acceleration, and a new pounce (load, drive, stretch, tuck, forepaws land first).
 - Full-speed gallop: a held sprint builds from 5.2 to 8.6 m/s on straight runs, with
   longer strides and a wider view. Sharp turns spend it. Jumps keep it.
+- Climbing 3A: grab a trunk by jumping at it or with the Climb button, climb up, down,
+  diagonally and around, scramble, rest, leap off, drop, step off at the bottom.
+  Seven clips, paws locked to the bark, and a grove of three linked trees near the start.
 
 ## Decisions
+- A climber's place is a distance along a limb and a direction out from it, so it can't
+  slip through or drift off. Trunks and branches share this, ready for 3B and 3C.
+- Trees are data in `src/world/grove.ts`. Bark mesh, collision and climbing are all built
+  from it, so a new tree needs no new code. A grid finds nearby limbs.
+- Running into a trunk never grabs it. Only a jump or the button does.
+- Rebuilding the model left the ten original clips and the mesh byte-identical.
 - The leap is one clip timed to the predicted touchdown, so the forepaws reach for
   the real ground on any height of jump.
 - The creature came before movement, so movement is tuned to its real size.
@@ -37,12 +46,15 @@ Full-speed gallop added since, waiting for a phone test.
 - No phone measurements yet: fps, worst frame time, heat, control feel.
 - First download is about 3 MB, mostly Rapier's embedded engine.
 - Frame rate is uncapped. Decide on a cap after the phone test.
+- The tail can pass through a branch while climbing past one.
+- Only the three grove trees can be climbed. Collision on the others does not match
+  their tapered trunks.
+- Branches are solid, but proper movement along them is 3B.
 - Tree crowns have no collision, so the camera can pass through leaves.
 
 ## Next
-1. Phone test of the full-speed gallop.
-2. Stage 3, climbing: trunks (up, diagonal, around), under branches, resting,
-   branch walking, running, balancing, crawling, hanging, dropping and leaping.
-   Tagged surfaces and anchors, nearby-only queries, no snapping. Test area with at
-   least three trees joined by branches.
-3. Gliding.
+1. Phone test of trunk climbing, and of frame rate and heat after 10 minutes.
+2. 3B, on branches: trunk to branch, walk, run, balance, crouch, crawl, turn, head-first
+   descent, jumps between branches with slight aim help.
+3. 3C, under branches: hang, move upside down, pull up, drop to a lower branch.
+4. Gliding. Later: a faster gallop, perhaps 15 to 25 m/s, which needs a bigger world.

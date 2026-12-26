@@ -39,7 +39,14 @@ Measured in real cats:
 - Take-off: about 0.15 s of drive, hip muscles before knee and ankle
   ([Zajac 1981](https://doi.org/10.1242/jeb.91.1.73)).
 
-Judgement, not measured: walk and trot cadence, flight poses, landing timing.
+Measured in climbing primates. No measurements of climbing leopards were found:
+- They climb slower than they walk and keep more limbs on
+  ([Granatosky 2019](https://doi.org/10.1242/jeb.185702)). Here 2.8 paws hold on average.
+- Forelimbs mostly pull, hindlimbs mostly push ([Hanna 2017](https://doi.org/10.1242/jeb.157628)).
+
+Judgement, not measured: walk and trot cadence, flight poses, landing timing. In
+climbing: speeds and rhythm, the bounding scramble, how a trunk is caught, the twist
+off it, the tail, and which paw follows which.
 
 ## Membranes
 - Main sheet: flank to a cartilage spur behind the wrist, back to the ankle.
@@ -53,7 +60,7 @@ Judgement, not measured: walk and trot cadence, flight poses, landing timing.
 40 bones, all resting unrotated so X is pitch, Y yaw and Z roll. The final model
 must keep these bone names and rest positions.
 Layers run in order: clips, spine and head and tail and ears and blink, body
-tilt, foot placement, membranes. Gameplay never reads the animation.
+tilt, foot placement or bark grip, membranes. Gameplay never reads the animation.
 
 ## Budget
 Final model: 35k triangles close up, with 15k and 5k LODs, 4 materials or fewer,
@@ -69,7 +76,7 @@ The stand-in has about 32k triangles, one 1K texture, and is 1.1 MB.
 | Fur cards | Ruff, tail, elbows, crest | Artist |
 | Facial shapes: blink, brow, snarl, cheek | Expression | Artist |
 | Refined skin weights and corrective shapes | Shoulders and hips at full stretch | Artist |
-| Clips: glide, climb, swim, groom | Their own stages | Scripted, then artist polish |
+| Clips: glide, branches and hanging, swim, groom | Their own stages | Scripted, then artist polish |
 | Polish of idle, walk, jog, sprint, charge, launch, bound, leap, fall, land | Personality | Artist |
 
 ## Stand-in limits
