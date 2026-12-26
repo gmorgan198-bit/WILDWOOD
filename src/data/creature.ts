@@ -7,9 +7,10 @@ export const creatureConfig = {
     walk: { speed: 0.469 },
     jog: { speed: 1.45 },
     sprint: { speed: 4.805 },
+    charge: { speed: 8.727 },
   },
   /** Speeds between which one gait blends into the next. */
-  gaitBlend: { idleToWalk: [0.03, 0.22], walkToJog: [0.55, 1.05], jogToSprint: [2.0, 3.6] },
+  gaitBlend: { idleToWalk: [0.03, 0.22], walkToJog: [0.55, 1.05], jogToSprint: [2.0, 3.6], sprintToCharge: [5.4, 8.2] },
   /** How fast clip weights move to their targets, per second. */
   blendRate: { ground: 9, launch: 34, air: 20 },
   /** Gallop phase where the forepaws touch down, so running landings flow on. */

@@ -163,13 +163,15 @@ def paw(phase, duty, travel, lift, flex):
 
 
 # Slow cadence is what makes it read as heavy: about one stride a second at a walk,
-# two at a trot, 2.3 at a gallop. Speed comes from reaching further.
+# two at a trot, 2.3 at a gallop and 2.7 flat out. Speed comes from reaching further.
 # See docs/creature-design.md for what is measured and what is judgement.
 GAITS = {
     # speed (m/s) = travel / (duty * seconds)
     "walk": dict(frames=30, duty=0.64, travel=0.300, lift=0.036, hind=(0.00, 0.50), fore=(0.20, 0.70)),
     "jog": dict(frames=17, duty=0.42, travel=0.345, lift=0.058, hind=(0.00, 0.50), fore=(0.49, 0.99)),
     "sprint": dict(frames=14, duty=0.165, travel=0.370, lift=0.095, hind=(0.00, 0.08), fore=(0.45, 0.56)),
+    # Same footfalls as the sprint, so the two blend, but more of the stride is flight.
+    "charge": dict(frames=11, duty=0.125, travel=0.400, lift=0.105, hind=(0.00, 0.07), fore=(0.45, 0.54)),
 }
 
 
@@ -224,23 +226,31 @@ def sprint(rig, t):
     The body drops onto the hind drive and again onto the forelegs, and floats
     in the two suspensions between, which is what makes it read as heavy.
     """
-    g = GAITS["sprint"]
+    gallop(rig, t, GAITS["sprint"], 0)
+
+
+def charge(rig, t):
+    """Flat out: lower and longer, the back working harder and the head held still."""
+    gallop(rig, t, GAITS["charge"], 1)
+
+
+def gallop(rig, t, g, effort):
     coil = np.cos(TAU * (t - 0.86))  # +1 gathered under the body, -1 stretched
     float_ = np.cos(TAU * 2 * (t - 0.35))
     rock = np.cos(TAU * (t - 0.62))  # nose down onto the forelegs, up off the hind
-    rig.move("hips", 0, -0.026 + 0.024 * float_ - 0.012 * coil, 0.026 * coil)
-    rig.turn("hips", pitch=-7 - 20 * coil + 6 * rock, roll=3 * np.sin(TAU * t))
-    rig.spine(8 + 34 * coil, roll=-5 * np.sin(TAU * t))
-    rig.look(pitch=4 + 2 * coil + 2 * rock, neck=15 + 10 * coil + 3 * rock)
+    rig.move("hips", 0, -0.026 - 0.012 * effort + (0.024 - 0.004 * effort) * float_ - 0.012 * coil, (0.026 + 0.010 * effort) * coil)
+    rig.turn("hips", pitch=-7 + 2 * effort - (20 + 4 * effort) * coil + 6 * rock, roll=3 * np.sin(TAU * t))
+    rig.spine(8 - 3 * effort + (34 + 7 * effort) * coil, roll=-5 * np.sin(TAU * t))
+    rig.look(pitch=4 + 2 * coil + 2 * rock, neck=15 + 5 * effort + (10 + 2 * effort) * coil + 3 * rock)
     for k, s in enumerate(SIDES):
         rig.move(f"scapula{NAME[s]}", 0, 0.016 * load(t - g["fore"][k], g["duty"]), 0)
         z, y, pitch, curl = paw(t - g["hind"][k], g["duty"], g["travel"], g["lift"], 62)
         rig.hind(s, v(-s * 0.026, y, z + 0.075), pitch, curl)
         z, y, pitch, curl = paw(t - g["fore"][k], g["duty"], g["travel"], g["lift"], 78)
-        rig.fore(s, v(-s * 0.026, y, z + 0.030), pitch, curl)
-    rig.tail(2 + 20 * coil - 5 * rock, 0.5 - 1.5 * coil, wave=4, phase=TAU * t)
+        rig.fore(s, v(-s * 0.026, y, z + 0.030 - 0.026 * effort), pitch, curl)
+    rig.tail(2 - 3 * effort + (20 - 4 * effort) * coil - 5 * rock, 0.5 - 1.5 * coil, wave=4, phase=TAU * t)
     for n in NAME.values():
-        rig.turn(f"ear{n}", pitch=-32)
+        rig.turn(f"ear{n}", pitch=-32 - 10 * effort)
 
 
 def planted(rig, fore=v(0, 0, 0), hind=v(0, 0, 0), wide=0.0):
@@ -372,6 +382,7 @@ CLIPS = {
     "walk": (walk, GAITS["walk"]["frames"], True),
     "jog": (jog, GAITS["jog"]["frames"], True),
     "sprint": (sprint, GAITS["sprint"]["frames"], True),
+    "charge": (charge, GAITS["charge"]["frames"], True),
     "launch": (launch, 6, False),
     "bound": (bound, 6, False),
     "leap": (leap, 24, False),

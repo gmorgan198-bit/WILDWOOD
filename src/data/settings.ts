@@ -20,6 +20,8 @@ export const cameraSettings = {
   fovDegrees: 52,
   /** Extra degrees of view at a full sprint. */
   sprintFov: 7,
+  /** And more again when flat out. */
+  chargeFov: 8,
   near: 0.05,
   far: 200,
   /** Point above the character's feet that the camera looks at. */
