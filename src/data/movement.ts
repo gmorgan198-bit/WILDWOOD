@@ -1,26 +1,33 @@
 /** Movement feel. Distances in metres, times in seconds, angles in radians. */
 export const movementConfig = {
-  speed: { walk: 0.8, jog: 2.3, sprint: 5.8 },
+  speed: { walk: 0.5, jog: 1.55, sprint: 5.2 },
   /** Stick deflection where walking turns into jogging. */
-  jogThreshold: 0.55,
+  jogThreshold: 0.7,
 
   /** Speed closes on its target at `rate` per second, never faster than `max`. */
-  accelerate: { rate: 5.5, max: 11 },
-  brake: { rate: 7, max: 15 },
+  accelerate: { rate: 3.6, max: 8 },
+  brake: { rate: 5.5, max: 12 },
   /** Letting go of the stick: a longer, momentum-keeping stop. */
-  coast: { rate: 4.5, max: 9 },
+  coast: { rate: 3.4, max: 6.5 },
 
-  turn: { slow: 11, fast: 4.4, response: 10, acceleration: 90 },
+  turn: { slow: 8, fast: 3.1, response: 8, acceleration: 55 },
 
   /** Uphill slows, downhill helps a little. */
   slope: { maxAngle: 0.8, uphillPenalty: 0.55, downhillBonus: 0.15 },
 
   jump: {
-    height: 1.25,
-    /** The visible crouch before take-off. Short enough to feel instant. */
-    anticipation: 0.055,
-    riseGravity: 15,
-    fallGravity: 21,
+    height: 1.2,
+    /**
+     * Time spent loading and driving off the hind legs before leaving the ground.
+     * Real cats take about 0.15 s. At a run it is the last stride's push, so less.
+     */
+    anticipation: { standing: 0.15, running: 0.09 },
+    /** Pouncing with the stick pushed carries at least this much forward speed. */
+    pounceSpeed: 3.1,
+    /** Extra forward drive when already moving. */
+    pounceBoost: 0.5,
+    riseGravity: 14,
+    fallGravity: 17,
     /** Gravity multiplier once the button is let go on the way up. */
     cutGravity: 2.6,
     coyoteTime: 0.1,
@@ -33,7 +40,7 @@ export const movementConfig = {
     /** Impact speed that counts as a hard landing and costs some momentum. */
     hardImpact: 6.8,
     hardSpeedKept: 0.7,
-    recovery: 0.22,
+    recovery: 0.34,
   },
 
   body: {

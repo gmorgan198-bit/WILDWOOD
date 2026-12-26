@@ -38,9 +38,12 @@ export class CharacterMovement {
   private sinceLanding = 1;
   private sinceJumpPressed = 1;
   private crouchTime = -1;
+  private anticipation = 1;
+  private airTime = 0;
+  private leaping = false;
   private jumpCut = false;
 
-  constructor(physics: PhysicsWorld, spawn: Vector3) {
+  constructor(private readonly physics: PhysicsWorld, spawn: Vector3) {
     this.sensor = new GroundSensor(physics);
     this.body = new BodyCollider(physics);
     this.spawn.copy(spawn);
@@ -50,6 +53,16 @@ export class CharacterMovement {
   get horizontalSpeed(): number {
     return Math.hypot(this.velocity.x, this.velocity.z);
   }
+
+  /** 0..1 through the push before take-off. */
+  get launchProgress(): number {
+    return this.crouchTime < 0 ? 0 : Math.min(this.crouchTime / this.anticipation, 1);
+  }
+
+  /** 0 at take-off, 1 at touchdown, judged from the ground coming up below. */
+  airProgress = 0;
+  /** Expected seconds until touchdown. */
+  landingIn = 0;
 
   /** Radians, positive when the ground rises ahead. */
   get slopeAhead(): number {
@@ -63,6 +76,7 @@ export class CharacterMovement {
     this.updateJump(intent, dt);
     if (!this.grounded) this.applyGravity(intent, dt);
     this.move(dt);
+    this.predictLanding(dt);
     this.stayInWorld();
     this.state = nextState(this.state, {
       grounded: this.grounded,
@@ -134,17 +148,21 @@ export class CharacterMovement {
   }
 
   private updateJump(intent: MoveIntent, dt: number): void {
-    const { anticipation, bufferTime, coyoteTime } = config.jump;
+    const { bufferTime, coyoteTime } = config.jump;
     if (this.crouchTime >= 0) {
       this.crouchTime += dt;
-      if (this.crouchTime >= anticipation) this.launch(intent);
+      if (this.crouchTime >= this.anticipation) this.launch(intent);
       return;
     }
     const canJump = this.grounded || (this.sinceGrounded < coyoteTime && this.velocity.y <= 0);
     if (canJump && this.sinceJumpPressed < bufferTime) {
       this.sinceJumpPressed = 1;
       // No time to crouch when already off the edge.
-      if (this.grounded) this.crouchTime = 0;
+      if (this.grounded) {
+        const { standing, running } = config.jump.anticipation;
+        this.crouchTime = 0;
+        this.anticipation = MathUtils.lerp(standing, running, Math.min(this.horizontalSpeed / config.speed.sprint, 1));
+      }
       else this.launch(intent);
     }
   }
@@ -155,6 +173,14 @@ export class CharacterMovement {
     this.grounded = false;
     this.sinceGrounded = 1;
     this.velocity.y = LAUNCH_SPEED + climbing * 0.3;
+    this.leaping = true;
+    this.airTime = 0;
+    if (Math.hypot(intent.x, intent.z) > 0.3) {
+      // A pounce goes somewhere: the hind legs drive forward as well as up.
+      const speed = Math.max(this.horizontalSpeed + config.jump.pounceBoost, config.jump.pounceSpeed);
+      this.velocity.x = Math.sin(this.yaw) * speed;
+      this.velocity.z = Math.cos(this.yaw) * speed;
+    }
     // A quick tap during the crouch is still a short hop.
     this.jumpCut = !intent.jumpHeld;
   }
@@ -165,6 +191,31 @@ export class CharacterMovement {
     if (rising && !intent.jumpHeld) this.jumpCut = true;
     const gravity = rising ? riseGravity * (this.jumpCut ? cutGravity : 1) : fallGravity;
     this.velocity.y = Math.max(this.velocity.y - gravity * dt, -terminalSpeed);
+  }
+
+  /** Times the rest of the arc, so the pose can prepare for the real landing. */
+  private predictLanding(dt: number): void {
+    if (this.grounded) {
+      this.airTime = 0;
+      this.airProgress = 0;
+      this.landingIn = 0;
+      this.leaping = false;
+      return;
+    }
+    this.airTime += dt;
+    const { position, velocity } = this;
+    // Look where the arc is heading, using the last estimate of how long is left.
+    const ahead = Math.min(this.landingIn, 0.6);
+    const ground = this.physics.heightBelow(position.x + velocity.x * ahead, position.y + 0.3, position.z + velocity.z * ahead, 12);
+    const drop = Math.max(position.y - (ground ?? position.y - 12), 0);
+    const { riseGravity, fallGravity } = config.jump;
+    const up = Math.max(velocity.y, 0);
+    const down = Math.max(-velocity.y, 0);
+    const apex = drop + (up * up) / (2 * riseGravity);
+    this.landingIn = up / riseGravity + (Math.sqrt(down * down + 2 * fallGravity * apex) - down) / fallGravity;
+    // Stepping off an edge joins the arc half way, already coming down.
+    const flown = this.leaping ? this.airTime : Math.max(this.airTime, this.landingIn);
+    this.airProgress = Math.max(this.airProgress, flown / (flown + this.landingIn));
   }
 
   /** Moves in slices shorter than the body is thick, so nothing is skipped. */

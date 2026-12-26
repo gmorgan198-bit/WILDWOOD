@@ -52,7 +52,7 @@ export class CreatureAnimator {
     this.node.position.copy(view.position);
     this.node.rotation.y = view.yaw;
     this.clips.update(view, seconds);
-    this.secondary.update(view, seconds);
+    this.secondary.update(view, this.pitch.value, seconds);
     this.tilt(view, seconds);
     this.node.updateMatrixWorld(true);
     this.feet.update(this.body, view, seconds);

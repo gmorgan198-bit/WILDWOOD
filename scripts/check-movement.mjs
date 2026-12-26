@@ -41,7 +41,7 @@ try {
     for (const [name, intent, speed] of [['walk', { z: 0.5 }, null], ['jog', { z: 1 }, config.speed.jog], ['sprint', { z: -1, sprint: true }, config.speed.sprint]]) {
       const c = settled();
       let last = 0, jump = 0;
-      run(c, 1.6, intent, () => { jump = Math.max(jump, Math.abs(c.horizontalSpeed - last)); last = c.horizontalSpeed; });
+      run(c, 2.6, intent, () => { jump = Math.max(jump, Math.abs(c.horizontalSpeed - last)); last = c.horizontalSpeed; });
       const close = speed === null ? c.horizontalSpeed < config.speed.walk * 1.05 : Math.abs(c.horizontalSpeed - speed) < speed * 0.12;
       check(`${name} reached`, close && c.state === name, `${c.horizontalSpeed.toFixed(2)} m/s, ${c.state}`);
       check(`${name} accelerates smoothly`, jump < 0.26, `largest step ${jump.toFixed(3)} m/s`);
@@ -52,7 +52,7 @@ try {
     const from = c.position.clone();
     let steps = 0;
     run(c, 2, {}, () => { if (c.horizontalSpeed > 0) steps++; });
-    check('sprint coasts to a stop', c.horizontalSpeed === 0 && steps * DT > 0.4 && steps * DT < 1.6, `${(steps * DT).toFixed(2)} s, ${c.position.distanceTo(from).toFixed(2)} m`);
+    check('sprint coasts to a stop', c.horizontalSpeed === 0 && steps * DT > 0.4 && steps * DT < 2.2, `${(steps * DT).toFixed(2)} s, ${c.position.distanceTo(from).toFixed(2)} m`);
   }
   { // Variable jump.
     const height = (hold) => {
@@ -78,7 +78,7 @@ try {
       const c = settled(x, 6.2);
       const start = c.position.y;
       let top = -9, wobble = 0, lastY = null, lastRise = null;
-      run(c, 7, { z: -0.8 }, () => {
+      run(c, 9, { z: -0.8 }, () => {
         if (c.position.z < 3.4 && c.position.z > 1 && c.grounded) {
           const rise = lastY === null ? null : c.position.y - lastY;
           if (rise !== null && lastRise !== null) wobble = Math.max(wobble, Math.abs(rise - lastRise));
