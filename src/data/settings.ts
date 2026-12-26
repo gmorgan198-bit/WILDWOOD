@@ -10,23 +10,23 @@ export const loopSettings = {
 export const renderSettings = {
   maxPixelRatio: 1.5,
   antialias: true,
-  shadowMapSize: 1024,
+  shadowMapSize: 2048,
   /** Half-width of the area around the origin that receives shadows, in metres. */
-  shadowExtent: 18,
+  shadowExtent: 7,
   exposure: 1,
 } as const;
 
 export const cameraSettings = {
-  fovDegrees: 50,
-  near: 0.1,
+  fovDegrees: 40,
+  near: 0.05,
   far: 200,
-  target: [0, 1.6, 0],
-  startYaw: 0.6,
-  startPitch: 0.28,
-  startDistance: 11,
-  minPitch: 0.08,
+  target: [0, 0.32, -0.1],
+  startYaw: 0.75,
+  startPitch: 0.2,
+  startDistance: 1.9,
+  minPitch: -0.12,
   maxPitch: 1.35,
-  minDistance: 5,
+  minDistance: 0.6,
   maxDistance: 14,
   /** Radians turned by dragging across the full screen height. */
   radiansPerScreenHeight: 3.2,

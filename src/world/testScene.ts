@@ -130,7 +130,11 @@ function addPendulum(scene: Scene): TestScene {
     mesh.castShadow = true;
     mesh.receiveShadow = true;
   }
-  scene.add(beam, ...posts, swing);
+  // Off to one side, clear of the creature.
+  const frame = new Object3D();
+  frame.position.set(-3.5, 0, -4);
+  frame.add(beam, ...posts, swing);
+  scene.add(frame);
 
   let angle = 0.7;
   let previousAngle = angle;

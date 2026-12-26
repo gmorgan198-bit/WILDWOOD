@@ -13,7 +13,7 @@ export function addLighting(scene: Scene): void {
   sun.position.set(14, 20, 9);
   sun.castShadow = true;
   sun.shadow.mapSize.setScalar(renderSettings.shadowMapSize);
-  sun.shadow.normalBias = 0.04;
+  sun.shadow.normalBias = 0.008;
   const extent = renderSettings.shadowExtent;
   const frustum = sun.shadow.camera;
   frustum.left = -extent;
