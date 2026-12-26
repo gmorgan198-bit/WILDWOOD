@@ -6,6 +6,7 @@ ground speed, so the game can match playback to movement and avoid foot sliding.
 """
 
 import numpy as np
+from scipy.interpolate import PchipInterpolator
 
 from shape import NAME, SIDES, unit, v
 
@@ -161,11 +162,14 @@ def paw(phase, duty, travel, lift, flex):
     return z, y, flex * (0.40 * release + fold), flex * 0.8 * fold
 
 
+# Slow cadence is what makes it read as heavy: about one stride a second at a walk,
+# two at a trot, 2.3 at a gallop. Speed comes from reaching further.
+# See docs/creature-design.md for what is measured and what is judgement.
 GAITS = {
     # speed (m/s) = travel / (duty * seconds)
-    "walk": dict(frames=16, duty=0.62, travel=0.235, lift=0.040, hind=(0.00, 0.50), fore=(0.22, 0.72)),
-    "jog": dict(frames=10, duty=0.44, travel=0.290, lift=0.062, hind=(0.00, 0.50), fore=(0.49, 0.99)),
-    "sprint": dict(frames=11, duty=0.19, travel=0.340, lift=0.100, hind=(0.00, 0.09), fore=(0.44, 0.55)),
+    "walk": dict(frames=30, duty=0.64, travel=0.300, lift=0.036, hind=(0.00, 0.50), fore=(0.20, 0.70)),
+    "jog": dict(frames=17, duty=0.42, travel=0.345, lift=0.058, hind=(0.00, 0.50), fore=(0.49, 0.99)),
+    "sprint": dict(frames=14, duty=0.165, travel=0.370, lift=0.095, hind=(0.00, 0.08), fore=(0.45, 0.56)),
 }
 
 
@@ -174,49 +178,67 @@ def gait_speed(name):
     return g["travel"] / (g["duty"] * g["frames"] / FPS)
 
 
+def load(phase, duty):
+    """How much weight a limb carries, 0..1, peaking in mid-stance."""
+    phase = phase % 1
+    return np.sin(np.pi * phase / duty) if phase < duty else 0.0
+
+
 def walk(rig, t):
+    """Slow stalk. Weight rolls onto each forepaw and its shoulder blade rises."""
     g, a = GAITS["walk"], TAU * t
-    rig.move("hips", 0.006 * np.sin(a), -0.016 + 0.004 * np.cos(2 * a), 0)
-    rig.turn("hips", yaw=4 * np.cos(a), roll=3 * np.sin(a))
-    rig.spine(5, yaw=-8 * np.cos(a), roll=-5 * np.sin(a))
-    rig.look(pitch=2 + 1.5 * np.sin(2 * a), neck=8 + 2 * np.sin(2 * a))
+    fore_load = [load(t - g["fore"][k], g["duty"]) for k in range(2)]
+    hind_load = [load(t - g["hind"][k], g["duty"]) for k in range(2)]
+    # Sinks as each forepaw takes over, and shifts across to the loaded side.
+    rig.move("hips", 0.011 * (hind_load[0] - hind_load[1]), -0.015 + 0.007 * np.cos(2 * a - 0.9), 0.004 * np.sin(2 * a))
+    rig.turn("hips", yaw=5 * np.cos(a), roll=-5 * (hind_load[0] - hind_load[1]))
+    rig.spine(6 + 1.5 * np.sin(2 * a), yaw=-10 * np.cos(a), roll=7 * (hind_load[0] - hind_load[1]))
+    rig.look(pitch=3 + 2.2 * np.sin(2 * a - 0.6), neck=15 + 3.5 * np.sin(2 * a - 0.2))
     for k, s in enumerate(SIDES):
-        z, y, pitch, curl = paw(t - g["hind"][k], g["duty"], g["travel"], g["lift"], 46)
-        rig.hind(s, v(-s * 0.018, y, z + 0.030), pitch, curl)
-        z, y, pitch, curl = paw(t - g["fore"][k], g["duty"], g["travel"], g["lift"], 62)
-        rig.fore(s, v(-s * 0.020, y, z + 0.015), pitch, curl)
-    rig.tail(4, -2, sway=5, phase=a, wave=1.5)
+        rig.move(f"scapula{NAME[s]}", 0, 0.020 * fore_load[k] - 0.006, 0)
+        z, y, pitch, curl = paw(t - g["hind"][k], g["duty"], g["travel"], g["lift"], 44)
+        rig.hind(s, v(-s * 0.026, y, z + 0.035), pitch, curl)
+        z, y, pitch, curl = paw(t - g["fore"][k], g["duty"], g["travel"], g["lift"], 66)
+        rig.fore(s, v(-s * 0.030, y, z + 0.018), pitch, curl)
+    rig.tail(1, -1.5, sway=6, phase=a, wave=2)
 
 
 def jog(rig, t):
     g, a = GAITS["jog"], TAU * t
-    rig.move("hips", 0, -0.012 - 0.013 * np.cos(2 * a - 1.0), 0)
-    rig.turn("hips", yaw=5 * np.cos(a), pitch=1.5 * np.sin(2 * a), roll=2 * np.sin(a))
-    rig.spine(3 - 3 * np.sin(2 * a), yaw=-9 * np.cos(a), roll=-3 * np.sin(a))
-    rig.look(pitch=1, neck=12 + 2 * np.sin(2 * a))
+    rig.move("hips", 0, -0.020 - 0.018 * np.cos(2 * a - 1.3), 0)
+    rig.turn("hips", yaw=5 * np.cos(a), pitch=2 * np.sin(2 * a), roll=3 * np.sin(a))
+    rig.spine(5 - 4 * np.sin(2 * a), yaw=-9 * np.cos(a), roll=-4 * np.sin(a))
+    rig.look(pitch=2 + 1.5 * np.sin(2 * a - 0.8), neck=14 + 3 * np.sin(2 * a - 0.4))
     for k, s in enumerate(SIDES):
-        z, y, pitch, curl = paw(t - g["hind"][k], g["duty"], g["travel"], g["lift"], 55)
-        rig.hind(s, v(-s * 0.020, y, z + 0.030), pitch, curl)
+        rig.move(f"scapula{NAME[s]}", 0, 0.014 * load(t - g["fore"][k], g["duty"]), 0)
+        z, y, pitch, curl = paw(t - g["hind"][k], g["duty"], g["travel"], g["lift"], 52)
+        rig.hind(s, v(-s * 0.026, y, z + 0.035), pitch, curl)
         z, y, pitch, curl = paw(t - g["fore"][k], g["duty"], g["travel"], g["lift"], 72)
-        rig.fore(s, v(-s * 0.022, y, z + 0.030), pitch, curl)
-    rig.tail(-6, 1, sway=4, phase=a, wave=2.5)
+        rig.fore(s, v(-s * 0.028, y, z + 0.030), pitch, curl)
+    rig.tail(-5, 0.5, sway=4, phase=a, wave=3)
 
 
 def sprint(rig, t):
-    """Rotary gallop: the back coils and springs open once a stride."""
+    """Rotary gallop: the back coils and springs open once a stride.
+
+    The body drops onto the hind drive and again onto the forelegs, and floats
+    in the two suspensions between, which is what makes it read as heavy.
+    """
     g = GAITS["sprint"]
     coil = np.cos(TAU * (t - 0.86))  # +1 gathered under the body, -1 stretched
-    bound = np.cos(TAU * 2 * (t - 0.32))
-    rig.move("hips", 0, -0.022 + 0.014 * bound - 0.010 * coil, 0.022 * coil)
-    rig.turn("hips", pitch=-7 - 19 * coil, roll=3 * np.sin(TAU * t))
-    rig.spine(8 + 31 * coil, roll=-5 * np.sin(TAU * t))
-    rig.look(pitch=3 + 2 * coil, neck=14 + 9 * coil)
+    float_ = np.cos(TAU * 2 * (t - 0.35))
+    rock = np.cos(TAU * (t - 0.62))  # nose down onto the forelegs, up off the hind
+    rig.move("hips", 0, -0.026 + 0.024 * float_ - 0.012 * coil, 0.026 * coil)
+    rig.turn("hips", pitch=-7 - 20 * coil + 6 * rock, roll=3 * np.sin(TAU * t))
+    rig.spine(8 + 34 * coil, roll=-5 * np.sin(TAU * t))
+    rig.look(pitch=4 + 2 * coil + 2 * rock, neck=15 + 10 * coil + 3 * rock)
     for k, s in enumerate(SIDES):
+        rig.move(f"scapula{NAME[s]}", 0, 0.016 * load(t - g["fore"][k], g["duty"]), 0)
         z, y, pitch, curl = paw(t - g["hind"][k], g["duty"], g["travel"], g["lift"], 62)
-        rig.hind(s, v(-s * 0.026, y, z + 0.085), pitch, curl)
+        rig.hind(s, v(-s * 0.026, y, z + 0.075), pitch, curl)
         z, y, pitch, curl = paw(t - g["fore"][k], g["duty"], g["travel"], g["lift"], 78)
         rig.fore(s, v(-s * 0.026, y, z + 0.030), pitch, curl)
-    rig.tail(2 + 22 * coil, 0.5 - 1.5 * coil, wave=3, phase=TAU * t)
+    rig.tail(2 + 20 * coil - 5 * rock, 0.5 - 1.5 * coil, wave=4, phase=TAU * t)
     for n in NAME.values():
         rig.turn(f"ear{n}", pitch=-32)
 
@@ -237,32 +259,75 @@ def idle(rig, t):
     rig.tail(8, 0.5, sway=7, phase=a, wave=2)
 
 
-def crouch_pose(rig, amount):
-    """Weight sinks back over the haunches."""
-    rig.move("hips", 0, -0.085 * amount, -0.026 * amount)
-    rig.turn("hips", pitch=-5 * amount)
-    rig.spine(10 * amount)
-    rig.look(pitch=-6 * amount, neck=4 * amount)
-    planted(rig, wide=0.008 * amount)
-    rig.tail(10 * amount, 2 * amount)
+def curve(t, times, *tracks):
+    """Smooth values through key poses, without overshoot."""
+    return [float(PchipInterpolator(times, track)(np.clip(t, times[0], times[-1]))) for track in tracks]
 
 
-def crouch(rig, t):
-    crouch_pose(rig, 1.0)
-
-
-def rise(rig, t):
-    """Stretched leap: forelegs reach, hind legs trail, skin half open."""
-    a = TAU * t
-    rig.turn("hips", pitch=4)
-    rig.spine(-16)
-    rig.look(pitch=-2, neck=-4)
+def launch(rig, t):
+    """Take-off from standing. Haunches load, the chest lifts off first, then the
+    hind legs drive straight: hip, then knee, then ankle, toes last to leave."""
+    k = [0, 0.38, 0.62, 0.84, 1]
+    y, z, pitch, spine = curve(t, k, [0, -0.088, -0.066, 0.005, 0.052], [0, -0.036, -0.018, 0.022, 0.055],
+                               [0, -3, -12, -21, -24], [0, 16, 5, -10, -16])
+    fy, fz, fp, fc = curve(t, k, [0, 0, 0.030, 0.090, 0.125], [0, 0, 0.020, 0.045, 0.045], [0, 0, 32, 62, 72], [0, 0, 25, 45, 50])
+    heel, toe, neck, tail = curve(t, k, [0, -4, 10, 40, 68], [0, 0, 0, 12, 40], [0, 10, 2, -8, -10], [0, 14, 6, -10, -16])
+    rig.move("hips", 0, y, z)
+    rig.turn("hips", pitch=pitch)
+    rig.spine(spine)
+    rig.look(pitch=-8 * t, neck=neck)
     for s in SIDES:
-        rig.fore(s, v(s * 0.045, 0.105 + 0.004 * np.sin(a), 0.175), 34, 40, splay=s * 8)
-        rig.hind(s, v(s * 0.030, 0.055 + 0.005 * np.sin(a + s), -0.150), 68, 60, splay=s * 6)
-    rig.tail(-10, -2.5, wave=2, phase=a)
+        rig.hind(s, v(0, 0, s * 0.012), heel, toe)
+        rig.fore(s, v(-s * 0.012, fy + s * 0.008, fz + s * 0.012), fp, fc)
+    rig.tail(tail, 0.06 * tail)
+
+
+def bound(rig, t):
+    """Take-off at a run: the last hind drive of the gallop, sweeping under."""
+    k = [0, 0.35, 0.7, 1]
+    y, pitch, spine = curve(t, k, [-0.045, -0.060, -0.020, 0.030], [-22, -20, -16, -14], [32, 20, -4, -16])
+    hz, heel, toe = curve(t, k, [0.130, 0.040, -0.080, -0.165], [0, 6, 38, 72], [0, 0, 10, 42])
+    fy, fz, fp = curve(t, k, [0.030, 0.075, 0.110, 0.125], [0.010, 0.050, 0.060, 0.045], [45, 68, 74, 74])
+    rig.move("hips", 0, y, 0)
+    rig.turn("hips", pitch=pitch)
+    rig.spine(spine)
+    rig.look(pitch=-2, neck=8 - 14 * t)
+    for s in SIDES:
+        rig.hind(s, v(-s * 0.020, 0, hz + s * 0.020), heel, toe)
+        rig.fore(s, v(-s * 0.020, fy + s * 0.010, fz + s * 0.018), fp, 50)
+    rig.tail(8 - 18 * t, 0)
     for n in NAME.values():
-        rig.turn(f"ear{n}", pitch=-20)
+        rig.turn(f"ear{n}", pitch=-24)
+
+
+def leap(rig, t):
+    """The whole flight, 0 at take-off to 1 at touchdown.
+
+    Stretched off the hind legs with the forepaws folded; then the back rounds,
+    the hind legs tuck under, and the forelegs reach for the ground.
+    """
+    k = [0, 0.16, 0.40, 0.68, 0.90, 1]
+    pitch, spine, neck, look = curve(t, k, [-18, -8, 0, -6, -8, -5], [-16, -21, -9, 9, 18, 18], [-8, -6, 0, 6, 6, 4], [-8, -5, 2, 8, 7, 4])
+    # Rides high on reaching forelegs, so they have room to soak up the landing.
+    rig.move("hips", 0, curve(t, k, [0.030, 0.012, 0, 0.012, 0.042, 0.056])[0], 0)
+    rig.turn("hips", pitch=pitch)
+    rig.spine(spine)
+    rig.look(pitch=look, neck=neck)
+    for s in SIDES:
+        # One side leads a little, as it always does.
+        own = np.clip(t + s * 0.03 * np.sin(np.pi * t), 0, 1)
+        fy, fz, fp, fc = curve(own, k, [0.120, 0.145, 0.120, 0.060, 0.004, -0.030], [0.045, 0.020, 0.075, 0.160, 0.160, 0.125],
+                               [72, 88, 52, 8, -12, -10], [50, 66, 32, 0, -12, -8])
+        hy, hz, hp, hc = curve(own, k, [-0.030, 0.010, 0.085, 0.115, 0.100, 0.085], [-0.140, -0.250, -0.150, 0.030, 0.095, 0.110],
+                               [70, 88, 62, 30, 12, 8], [42, 74, 52, 20, 5, 0])
+        spread = np.sin(np.pi * t)
+        rig.fore(s, v(s * 0.020 * spread, fy, fz), fp, fc, splay=s * 6 * spread)
+        rig.hind(s, v(s * 0.016 * spread, hy, hz), hp, hc, splay=s * 5 * spread)
+    base, curl = curve(t, k, [-14, -12, 0, 8, 6, 2], [-1, -2, 0, 2.2, 2, 1])
+    rig.tail(base, curl)
+    ears, = curve(t, k, [-24, -26, -18, -10, -6, -4])
+    for n in NAME.values():
+        rig.turn(f"ear{n}", pitch=ears)
 
 
 def fall(rig, t):
@@ -280,15 +345,25 @@ def fall(rig, t):
 
 
 def land(rig, t):
-    """Forepaws take the weight first, then the back folds in behind."""
-    front = np.interp(t, [0, 0.22, 0.60, 1], [0.35, 1, 0.35, 0])
-    rear = np.interp(t, [0, 0.35, 0.75, 1], [0.10, 1, 0.30, 0])
-    rig.move("hips", 0, -0.075 * rear - 0.01, 0.018 * front)
-    rig.turn("hips", pitch=9 * (front - rear))
-    rig.spine(12 * front)
-    rig.look(pitch=6 * front, neck=2 * front)
-    planted(rig, fore=v(0, 0, 0.026 * front), hind=v(0, 0, 0.020), wide=0.014 * max(front, rear))
-    rig.tail(8 - 22 * front, -1.5 * front)
+    """Forepaws strike and the shoulders sink; the hind feet swing in close
+    behind them, take the weight, and push the body back up."""
+    k = [0, 0.14, 0.30, 0.48, 0.74, 1]
+    y, z, pitch, spine = curve(t, k, [0.050, 0.008, -0.050, -0.080, -0.036, -0.010], [0.010, 0.022, 0.024, 0.010, 0.002, 0],
+                               [10, 11, 3, -7, -3, 0], [15, 22, 20, 12, 4, 0])
+    hy, hz, hp = curve(t, k, [0.080, 0.062, 0.012, 0, 0, 0], [0.100, 0.125, 0.105, 0.080, 0.045, 0.012], [10, 14, 6, 0, 0, 0])
+    fz, look, neck = curve(t, k, [0.115, 0.088, 0.055, 0.034, 0.014, 0.004], [6, 10, 9, 3, 1, 1], [8, 16, 12, 2, -2, -3])
+    rig.move("hips", 0, y, z)
+    rig.turn("hips", pitch=pitch)
+    rig.spine(spine)
+    rig.look(pitch=look, neck=neck)
+    dip, = curve(t, k, [0.010, 0.030, 0.024, 0.012, 0.004, 0])
+    for s in SIDES:
+        # Shoulder blades push up as the chest drops between them.
+        rig.move(f"scapula{NAME[s]}", 0, dip, 0)
+        rig.fore(s, v(s * 0.006, 0, fz + s * 0.014 * (1 - t)))
+        rig.hind(s, v(s * 0.008, hy, hz - s * 0.016 * (1 - t)), hp, 0)
+    tail, = curve(t, k, [2, -6, -14, -4, 6, 8])
+    rig.tail(tail, 0.5)
 
 
 # name: (pose function, frames, loops)
@@ -297,10 +372,11 @@ CLIPS = {
     "walk": (walk, GAITS["walk"]["frames"], True),
     "jog": (jog, GAITS["jog"]["frames"], True),
     "sprint": (sprint, GAITS["sprint"]["frames"], True),
-    "crouch": (crouch, 1, True),
-    "rise": (rise, 24, True),
+    "launch": (launch, 6, False),
+    "bound": (bound, 6, False),
+    "leap": (leap, 24, False),
     "fall": (fall, 24, True),
-    "land": (land, 12, False),
+    "land": (land, 16, False),
 }
 
 
@@ -309,7 +385,7 @@ def bake(skeleton):
     baked = {}
     for name, (pose, frames, _) in CLIPS.items():
         # Gaits are short, so sample them finely.
-        samples = frames * 2 if frames <= 24 else frames // 2
+        samples = frames * 2 if frames <= 30 else frames // 2
         times = np.linspace(0, frames / FPS, samples + 1)
         rotations, translations = [], []
         for i in range(samples + 1):

@@ -76,7 +76,7 @@ export class Membrane {
   update(body: Object3D, view: CharacterView, seconds: number): void {
     const { ground, rise, fall } = config.spread;
     const wanted = view.grounded || view.state === 'crouch' ? ground : view.verticalSpeed > 0 ? rise : fall;
-    this.spread = MathUtils.damp(this.spread, wanted, config.rate, seconds);
+    this.spread = MathUtils.damp(this.spread, wanted, wanted > this.spread ? config.rate.open : config.rate.fold, seconds);
     this.clock += seconds;
     this.toBody.copy(body.matrixWorld).invert();
 

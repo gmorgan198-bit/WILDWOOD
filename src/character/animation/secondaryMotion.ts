@@ -38,9 +38,10 @@ export class SecondaryMotion {
     }
   }
 
-  update(view: CharacterView, seconds: number): void {
+  /** @param bodyPitch current tilt of the whole body, which the head partly cancels. */
+  update(view: CharacterView, bodyPitch: number, seconds: number): void {
     this.bendSpine(view, seconds);
-    this.moveHead(view, seconds);
+    this.moveHead(view, bodyPitch, seconds);
     this.moveTail(view, seconds);
     this.moveEars(seconds);
     this.blink(seconds);
@@ -53,7 +54,7 @@ export class SecondaryMotion {
   }
 
   /** Looks into turns, and glances around when there is nothing to do. */
-  private moveHead(view: CharacterView, seconds: number): void {
+  private moveHead(view: CharacterView, bodyPitch: number, seconds: number): void {
     this.untilGlance -= seconds;
     if (this.untilGlance <= 0) {
       this.untilGlance = 1.4 + Math.random() * 3.5;
@@ -65,8 +66,7 @@ export class SecondaryMotion {
     const { perTurnRate, max } = config.look;
     const intoTurn = MathUtils.clamp(view.yawRate * perTurnRate, -max, max);
     const yaw = this.headYaw.update(intoTurn + this.glance * calm, seconds);
-    const drop = view.grounded ? 0 : MathUtils.clamp(-view.verticalSpeed * 0.03, -0.1, 0.35);
-    const pitch = this.headPitch.update(this.glancePitch * calm + drop, seconds);
+    const pitch = this.headPitch.update(this.glancePitch * calm, seconds) - bodyPitch * 0.5;
     add(this.rig.bone('neck'), pitch * 0.35, yaw * 0.4);
     add(this.rig.bone('head'), pitch * 0.65, yaw * 0.6, -yaw * 0.12);
   }

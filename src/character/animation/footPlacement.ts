@@ -10,6 +10,7 @@ interface Leg {
   lower: Bone;
   end: Bone;
   pad: Bone;
+  readonly hind: boolean;
   /** Smoothed ground height under this paw, relative to the character. */
   ground: number;
   readonly target: Vector3;
@@ -29,6 +30,8 @@ export class FootPlacement {
   private readonly legs: Leg[];
   private readonly hips: Bone;
   private readonly squash = new Spring(config.landing.stiffness, config.landing.damping);
+  /** Height the body still has to sink after its paws have touched down. */
+  private ride = 0;
   private landingsSeen = 0;
   private strength = 0;
   private readonly pad = new Vector3();
@@ -38,7 +41,7 @@ export class FootPlacement {
     this.hips = rig.bone('hips');
     const leg = (side: string, names: readonly [string, string, string, string]): Leg => ({
       upper: rig.bone(names[0] + side), lower: rig.bone(names[1] + side), end: rig.bone(names[2] + side),
-      pad: rig.bone(names[3] + side), ground: 0, target: new Vector3(),
+      pad: rig.bone(names[3] + side), hind: names[0] === 'thigh', ground: 0, target: new Vector3(),
     });
     this.legs = ['L', 'R'].flatMap((side) => [
       leg(side, ['upperArm', 'foreArm', 'hand', 'fingers']),
@@ -55,24 +58,31 @@ export class FootPlacement {
     for (const leg of this.legs) {
       leg.end.getWorldPosition(leg.target);
       leg.target.y += this.correction(leg, body, view, seconds);
+      // Forepaws land first; the hind feet come down with the hips.
+      if (leg.hind) leg.target.y += this.ride;
     }
-    if (crouch > 0.0005) {
+    if (Math.abs(crouch) > 0.0005) {
       this.hips.position.y -= crouch;
       this.hips.updateMatrixWorld(true);
     }
     for (const leg of this.legs) this.solver.solve(leg.upper, leg.lower, leg.end, leg.target);
   }
 
-  /** Impact pushes a spring down; the legs fold and recover. */
+  /**
+   * The paws stop at once but the body keeps coming, sinking onto the legs, which
+   * fold and recover like a spring.
+   */
   private absorbLanding(view: CharacterView, seconds: number): number {
-    const { depthPerSpeed, maxDepth, stiffness } = config.landing;
+    const { depthPerSpeed, maxDepth, stiffness, ride, rideRate } = config.landing;
+    this.ride = MathUtils.damp(this.ride, 0, rideRate, seconds);
     if (view.landings !== this.landingsSeen) {
       this.landingsSeen = view.landings;
+      this.ride = view.landingImpact * ride;
       const depth = Math.min(view.landingImpact * depthPerSpeed, maxDepth);
       // Velocity that carries the spring to roughly that depth.
       this.squash.velocity += depth * Math.sqrt(stiffness) * 1.9;
     }
-    return MathUtils.clamp(this.squash.update(0, seconds), 0, maxDepth) * this.strength;
+    return MathUtils.clamp(this.squash.update(0, seconds), 0, maxDepth) * this.strength - this.ride;
   }
 
   /**

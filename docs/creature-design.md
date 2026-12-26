@@ -29,6 +29,16 @@ Runs like a jungle cat: stalking walk, light trot, and a gallop whose back coils
 and springs open each stride. Climbs like a monkey (next stages): hand over hand,
 using the thumbs. Glides on the membranes, steering with the forked tail.
 
+### What the motion is based on
+Measured in real cats:
+- Gallop: cheetahs take about 2.4 strides a second at 9 m/s and gain speed by
+  reaching further ([Hudson 2012](https://doi.org/10.1242/jeb.066720)). The descent
+  is caught by the forelegs first ([Bertram 2009](https://doi.org/10.1098/rsif.2008.0328)).
+- Take-off: about 0.15 s of drive, hip muscles before knee and ankle
+  ([Zajac 1981](https://doi.org/10.1242/jeb.91.1.73)).
+
+Judgement, not measured: walk and trot cadence, flight poses, landing timing.
+
 ## Membranes
 - Main sheet: flank to a cartilage spur behind the wrist, back to the ankle.
 - Front web: neck to wrist, for steering.
@@ -58,7 +68,7 @@ The stand-in has about 32k triangles, one 1K texture, and is 1.1 MB.
 | Facial shapes: blink, brow, snarl, cheek | Expression | Artist |
 | Refined skin weights and corrective shapes | Shoulders and hips at full stretch | Artist |
 | Clips: glide, climb, swim, groom | Their own stages | Scripted, then artist polish |
-| Polish of idle, walk, jog, sprint, crouch, rise, fall, land | Personality | Artist |
+| Polish of idle, walk, jog, sprint, launch, bound, leap, fall, land | Personality | Artist |
 
 ## Stand-in limits
 Fur is a painted texture over modelled clumps, not layered hair. The mouth does

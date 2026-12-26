@@ -1,11 +1,12 @@
 # Devlog
 
 ## Status
-Creature rig and Stage 2 (movement): built and deployed, waiting for a phone test.
+Creature rig and Stage 2 (movement): built and deployed, tuned after the first phone
+feedback, waiting for a retest.
 
 ## Done
 - M1 foundation: Vite, strict TypeScript, three.js, GitHub Pages deploy.
-- Creature: big-cat restyle, 40-bone rig, eight clips, live membranes, blinking,
+- Creature: big-cat restyle, 40-bone rig, nine clips, live membranes, blinking,
   gaze, tail, ear and spine motion, paws fitted to the ground.
 - Movement: walk, jog, sprint, variable jump, air control, slopes, landing.
 - Follow camera with collision, floating stick, jump, sprint, context action,
@@ -13,7 +14,12 @@ Creature rig and Stage 2 (movement): built and deployed, waiting for a phone tes
 - Test course: ramps at 15, 28, 40 and 60 degrees, steps, logs, a swing to push.
 - `npm run check:movement` tests the movement code, and runs before each deploy.
 
+- Weight pass after phone feedback: slower cadence with longer strides, gentler
+  acceleration, and a new pounce (load, drive, stretch, tuck, forepaws land first).
+
 ## Decisions
+- The leap is one clip timed to the predicted touchdown, so the forepaws reach for
+  the real ground on any height of jump.
 - The creature came before movement, so movement is tuned to its real size.
 - Body collision is three spheres along the back, plus a sphere cast for ground.
 - Clips are authored as code in `art/creature/motion.py`, with planted paws moving
