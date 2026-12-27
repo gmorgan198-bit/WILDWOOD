@@ -14,6 +14,13 @@ const { branch } = creatureConfig;
 const BODY_HEIGHT = climbingConfig.bodyHeight;
 /** Height of a holding paw's joint above the bark. */
 const PAD_HEIGHT = 0.02;
+/** On rock, a change of place in one frame greater than this is eased. */
+const JUMP = 0.012;
+/** And how quickly a sole turns to lie on it. */
+const SOLE_RATE = 14;
+/** How closely a paw between holds follows rough rock. */
+const PAW_RATE = 26;
+const PAW_FASTEST = 3;
 
 interface Paw {
   readonly upper: Bone;
@@ -40,6 +47,14 @@ interface Paw {
   readonly from: Vector3;
   /** Let go early in a planned move, because the body has moved out of reach. */
   freed: boolean;
+  /** From the clip's place for the paw to the rock it is sent to, last frame. Only kept on rock. */
+  readonly fitted: Vector3;
+  /** The way the rock under it faces, eased. */
+  readonly facing: Vector3;
+  /** From the clip's place for the paw to where it was last drawn. */
+  readonly eased: Vector3;
+  /** Where it was in the last frame before taking hold. */
+  readonly before: Vector3;
 }
 
 /**
@@ -54,6 +69,7 @@ export class GripPlacement {
   /** The limb it was on before, while paws may still be there. */
   private previous: Limb | null = null;
   private moving: unknown = null;
+  private seconds = 0;
 
   private readonly pad = new Vector3();
   private readonly wanted = new Vector3();
@@ -68,7 +84,7 @@ export class GripPlacement {
   constructor(rig: CreatureRig, private readonly physics: PhysicsWorld) {
     const paw = (side: 0 | 1, hind: boolean, names: readonly [string, string, string, string]): Paw => {
       const [upper, lower, end, pad] = names.map((name) => rig.bone(name + (side === 0 ? 'L' : 'R'))) as [Bone, Bone, Bone, Bone];
-      return { upper, lower, end, pad, hind, side, holding: false, stepping: -1, hold: new Vector3(), behind: new Vector3(), drawn: new Vector3(), reached: new Vector3(), short: 0, step: -1, from: new Vector3(), freed: false };
+      return { upper, lower, end, pad, hind, side, holding: false, stepping: -1, hold: new Vector3(), behind: new Vector3(), drawn: new Vector3(), reached: new Vector3(), short: 0, step: -1, from: new Vector3(), freed: false, fitted: new Vector3(), facing: new Vector3(), eased: new Vector3(), before: new Vector3() };
     };
     this.paws = ([0, 1] as const).flatMap((side) => [
       paw(side, false, ['upperArm', 'foreArm', 'hand', 'fingers']),
@@ -91,6 +107,7 @@ export class GripPlacement {
 
   update(body: Object3D, view: CharacterView, clips: ClipBlender, seconds: number): void {
     const { climb } = view;
+    this.seconds = seconds;
     const waking = this.limb === null;
     if (climb.limb && climb.limb !== this.limb) {
       this.previous = this.limb;
@@ -102,8 +119,11 @@ export class GripPlacement {
     if (!this.limb || this.strength < 0.01) {
       this.strength = 0;
       this.limb = this.previous = null;
+      for (const paw of this.paws) paw.pad.getWorldPosition(paw.before);
       return;
     }
+    // The ground under the paws was uneven rock too, so they go on from just where they were.
+    if (waking && this.limb.rough) this.strength = 1;
     body.getWorldQuaternion(this.bodyTurn);
     this.bodyOut.set(0, 1, 0).applyQuaternion(this.bodyTurn);
     if (climb.move !== this.moving) {
@@ -119,6 +139,9 @@ export class GripPlacement {
         paw.pad.getWorldPosition(paw.drawn);
         paw.holding = false;
         paw.behind.set(0, 0, 0);
+        paw.fitted.set(0, 0, 0);
+        paw.eased.subVectors(paw.before, paw.drawn);
+        paw.facing.copy(this.bodyOut);
       }
       if (climb.move && climb.move.kind !== 'dropOff') this.stepAhead(paw, view, seconds);
       else this.place(paw, body, view, clips, seconds);
@@ -140,8 +163,10 @@ export class GripPlacement {
     if (reaching && this.previous) this.keepOut(this.previous, this.wanted);
 
     const hold = this.shouldHold(paw, view, clips, seconds);
+    if (limb.rough) this.easeOver(paw, hold);
     if (hold && !paw.holding) {
-      this.point.copy(this.wanted).add(paw.behind);
+      if (limb.rough) this.point.copy(this.pad).add(paw.eased);
+      else this.point.copy(this.wanted).add(paw.behind);
       limb.surface(this.point, this.bark, this.out);
       paw.hold.copy(this.bark).addScaledVector(this.out, PAD_HEIGHT);
       // The last of the gap closes smoothly rather than in one frame.
@@ -153,10 +178,25 @@ export class GripPlacement {
     if (hold) this.wanted.copy(paw.hold);
     paw.behind.multiplyScalar(Math.exp(-(hold ? 30 : config.settle) * seconds));
     this.wanted.add(paw.behind);
+    if (limb.rough) {
+      if (!hold) this.keepOut(limb, this.wanted);
+      this.point.subVectors(this.wanted, this.pad);
+      if (hold) paw.eased.copy(this.point);
+      else paw.eased.add(this.point.sub(paw.eased).multiplyScalar(1 - Math.exp(-PAW_RATE * seconds)).clampLength(0, PAW_FASTEST * seconds));
+      this.wanted.addVectors(this.pad, paw.eased);
+    }
     if (paw.stepping >= 0) {
       this.wanted.addScaledVector(this.out, Math.sin(Math.PI * Math.min(paw.stepping / config.stepSeconds, 1)) * config.stepLift);
     }
     this.draw(paw, limb, climb.phase === 'off' ? 0 : 1);
+  }
+
+  /** In a crease the nearest rock changes all at once, from a ledge to the face over it. The paw takes a moment over it. */
+  private easeOver(paw: Paw, hold: boolean): void {
+    this.point.subVectors(this.wanted, this.pad);
+    const jump = this.point.distanceTo(paw.fitted);
+    if (jump > JUMP && !hold && !paw.holding) paw.behind.add(paw.fitted).sub(this.point);
+    paw.fitted.copy(this.point);
   }
 
   /** Bends the leg to put the paw at `wanted`, with the sole on the bark. */
@@ -167,6 +207,7 @@ export class GripPlacement {
     // Lay the sole along the bark where the paw is, not along the body.
     limb.surface(this.wanted, this.bark, this.out);
     const near = 1 - MathUtils.smoothstep(this.wanted.distanceTo(this.bark), 0.05, 0.16);
+    if (limb.rough) this.out.copy(paw.facing.lerp(this.out, 1 - Math.exp(-SOLE_RATE * this.seconds)).normalize());
     this.wrap.setFromUnitVectors(this.bodyOut, this.out);
     this.wrap.slerp(IDENTITY, 1 - this.strength * near * wrapping);
     paw.end.getWorldPosition(this.wrist).sub(this.pad).applyQuaternion(this.wrap).add(this.wanted);

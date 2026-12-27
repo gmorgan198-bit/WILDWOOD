@@ -13,7 +13,8 @@ smoothly there on High. 6C has begun: climbing every tree, and the fix for the f
 (27 Dec 18:00). Wildlife is live (27 Dec 18:19) and runs smoothly on the phone, no issues reported. Falling leaves,
 pollen, dust and fireflies (18:39) and richer colours from a reference photo (18:51) are live. The Ultra setting
 is live (27 Dec 19:03), and its look and smoothness are approved on the phone. Day and night, the last
-of 6C, is live (27 Dec 20:33) and its look is approved. Stage 6 is done. Stage 7 has begun.
+of 6C, is live (27 Dec 20:33) and its look is approved. Stage 6 is done.
+Stage 7A, climbing rock, is built on the branch and waiting for approval. It is not live.
 
 ## Done
 - M1 foundation: Vite, strict TypeScript, three.js, GitHub Pages deploy.
@@ -65,8 +66,16 @@ of 6C, is live (27 Dec 20:33) and its look is approved. Stage 6 is done. Stage 7
 - Day and night: a 24-minute day through dawn, morning, midday, dusk and a moonlit night, with a Time of day setting that
   can hold any of them. Animals sleep at night and fireflies come out from dusk. The game starts in the approved morning.
 - Richer colours by request: bluer sky and haze, golden sun, beams and moss edges, greener plants, redder bark and earth.
+- Stage 7A: a 13 m crag west of the grove with a trail to it. Climb its faces, slight overhangs and corners, stand up on
+  ledges and the top, go over an edge head first with Climb, leap or drop off. The waterfall cliff can be climbed too, out
+  of the pool and back down into it, and so can boulders 2 m tall or more. Four slender trees and two stones went.
 
 ## Decisions
+- Rock has its own climber, `src/character/rockClimber.ts`, beside the tree one. The body follows a smoothed distance to the
+  solid rock, felt for in seven places, and the paws reach for the rock itself. Numbers are in `src/data/rocks.ts`.
+- The crag is one function in `src/world/crag.ts`. What is solid is every other point of what is drawn.
+- The Dive button held goes past rock without catching it. A jump that would clear a ledge lands on it instead of catching.
+- `check-rock.mjs` climbs the crag from 48 sides, over its edges, round it, and at random for 16 minutes of play.
 - By request there is no longer a limit on draw calls or triangles. Looks come first, on Ultra; the other settings stay light.
 - Ultra finishes the whole picture after drawing it (`src/render/finish.ts`, numbers in `src/data/finish.ts`). This reverses
   the earlier choice of no post-processing, by request, and only for Ultra. The others draw straight to the screen as before.
@@ -164,8 +173,11 @@ of 6C, is live (27 Dec 20:33) and its look is approved. Stage 6 is done. Stage 7
 - 6B was reported smooth on the phone on High, without figures. With wildlife, High here is up to 91 draw calls and about
   485k triangles. Ultra is up to about 115 and 1.06 million, and was reported smooth on the phone with no drops, without
   figures. Heat after 10 minutes on Ultra is not recorded.
-- Rocks, the cliff by the waterfall and the boughs of forest trees can't be climbed. Great trees past the 60 m edge
+- The boughs of forest trees can't be climbed. Great trees past the 60 m edge
   are only to look at. Small roots are not solid.
+- By the crag, Ultra draws up to about 2.8 million triangles, against 1.06 million elsewhere. Not tested on the phone.
+  `crag` in `qualityLevels` sets how near it is drawn in full. It also adds a moment to the start.
+- Two old stones at the lip of the waterfall jut out past the cliff, which shows now that it can be climbed.
 - Rare snap of about 33 degrees in one frame climbing at one treetop (11.4 m). It was already live, and
   the random play in the checks only meets it with other seeds. Left alone, as climbing is approved.
 - Starting takes a little longer, as ten reflection pictures are taken instead of two. Not measured on the phone.
@@ -181,10 +193,7 @@ of 6C, is live (27 Dec 20:33) and its look is approved. Stage 6 is done. Stage 7
 ## Next
 Roadmap, agreed 27 Dec. Each stage is split into small parts, each approved on its own. Every mechanic so far must keep
 working, and the recorded-movement check runs throughout.
-1. Stage 7, climbing: 7A rocks and cliffs, then 7B under branches (was 3C): hang, move upside down, pull up, drop to a lower branch.
-   7A plan, shown 27 Dec and waiting for approval: a 13 m crag at x -39, z 14 (one slender tree goes) with a trail to it.
-   Rock gets a climber of its own beside the tree one, holding any solid rock surface, so tree climbing is not touched.
-   Ledges to stand on, a pull-up over edges, and the waterfall cliff and larger boulders climbable too.
+1. Stage 7, climbing: 7A is built. Then 7B under branches (was 3C): hang, move upside down, pull up, drop to a lower branch.
 2. Stage 8, the creature's look: layered fur, and a better face, eyes, nose and whiskers.
 3. Stage 9, a large world: about 1 km across, generated but the same every time, with today's wood at its centre, loaded in
    pieces round the creature. Every tree climbable. Risks: stutter while loading, and heat.

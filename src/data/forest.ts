@@ -46,9 +46,11 @@ export const qualityLevels: Record<Quality, {
   finish: boolean;
   /** Dots across the shadow picture, and half the width in metres that it covers. */
   shadows: readonly [number, number];
+  /** How near the crag is drawn with all its points. */
+  crag: number;
 }> = {
-  low: { pixelRatio: 1, plants: 0.5, plantReach: 18, detail: 0.65, shafts: false, drift: 0.35, finish: false, shadows: [2048, 7] },
-  medium: { pixelRatio: 1.5, plants: 0.8, plantReach: 26, detail: 1, shafts: true, drift: 0.7, finish: false, shadows: [2048, 7] },
-  high: { pixelRatio: 2, plants: 1, plantReach: 36, detail: 1.35, shafts: true, drift: 1, finish: false, shadows: [2048, 7] },
-  ultra: { pixelRatio: 2.5, plants: 1, plantReach: 54, detail: 2, shafts: true, drift: 1, finish: true, shadows: [4096, 12] },
+  low: { pixelRatio: 1, plants: 0.5, plantReach: 18, detail: 0.65, shafts: false, drift: 0.35, finish: false, shadows: [2048, 7], crag: 0 },
+  medium: { pixelRatio: 1.5, plants: 0.8, plantReach: 26, detail: 1, shafts: true, drift: 0.7, finish: false, shadows: [2048, 7], crag: 0 },
+  high: { pixelRatio: 2, plants: 1, plantReach: 36, detail: 1.35, shafts: true, drift: 1, finish: false, shadows: [2048, 7], crag: 16 },
+  ultra: { pixelRatio: 2.5, plants: 1, plantReach: 54, detail: 2, shafts: true, drift: 1, finish: true, shadows: [4096, 12], crag: 30 },
 };

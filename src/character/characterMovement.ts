@@ -16,6 +16,7 @@ import { Climber, type ClimbExit } from './climber';
 import { Glider } from './glider';
 import { type GroundReading, GroundSensor } from './groundSensor';
 import { type MovementState, nextState } from './movementState';
+import { RockClimber } from './rockClimber';
 import { Swimmer } from './swimmer';
 import { Swinger } from './swinger';
 import type { TreeMoveKind } from './treeMove';
@@ -68,6 +69,7 @@ export class CharacterMovement {
   /** Where the soles rest: the ground below, or the bark. Equals `position` when upright. */
   readonly root = new Vector3();
   readonly climber: Climber;
+  readonly rock: RockClimber;
   readonly branch: BranchWalker;
   readonly glider: Glider;
   readonly swinger: Swinger;
@@ -123,6 +125,7 @@ export class CharacterMovement {
     this.branch = new BranchWalker(physics, limbs);
     this.climber = new Climber(physics, limbs, (junction, climber) =>
       this.branch.mount(junction, climber, climber.velocity, climber.headFirst));
+    this.rock = new RockClimber(physics);
     this.sensor = new GroundSensor(physics);
     this.body = new BodyCollider(physics);
     this.glider = new Glider(physics, limbs);
@@ -136,15 +139,16 @@ export class CharacterMovement {
     return Math.hypot(this.velocity.x, this.velocity.z);
   }
 
-  /** Held by a trunk or a branch. */
+  /** Held by a trunk, a branch or rock. */
   get onTree(): boolean {
-    return this.climber.active || this.branch.active;
+    return this.climber.active || this.branch.active || this.rock.active;
   }
 
   /** 0..1 through the push before take-off. */
   get launchProgress(): number {
     if (this.climber.phase === 'windUp') return this.climber.progress;
     if (this.branch.phase === 'windUp') return this.branch.progress;
+    if (this.rock.phase === 'windUp') return this.rock.progress;
     return this.crouchTime < 0 ? 0 : Math.min(this.crouchTime / this.anticipation, 1);
   }
 
@@ -162,6 +166,7 @@ export class CharacterMovement {
     this.updateTimers(intent, dt);
     this.climber.tick(dt);
     this.branch.tick(dt);
+    this.rock.tick(dt);
     this.glider.tick(dt);
     this.swinger.tick(dt);
     this.river?.step(dt);
@@ -170,7 +175,9 @@ export class CharacterMovement {
       if (!this.onTree) this.tryVine(intent, dt);
       if (!this.onTree && !this.swinger.active) this.tryWater();
     }
+    if (this.swimmer.active) this.tryRockFromWater(intent);
     if (this.climber.active) this.stepClimb(intent, dt);
+    else if (this.rock.active) this.stepRock(intent, dt);
     else if (this.branch.active) this.stepBranch(intent, dt);
     else if (this.swinger.active) this.stepSwing(intent, dt);
     else if (this.swimmer.active) this.stepSwim(intent, dt);
@@ -397,14 +404,61 @@ export class CharacterMovement {
     if (this.grounded) {
       const limb = climber.offer(centre, this.yaw);
       this.canClimb = limb !== null;
-      if (!limb || !intent.actionPressed) return;
-      climber.climbOn(limb, centre, this.velocity, this.attitude);
+      if (!limb) {
+        const pressed = intent.actionPressed;
+        this.canClimb = this.river !== null && this.crouchTime < 0 && this.rock.offer(centre, this.yaw, this.velocity, this.attitude, pressed);
+        if (!this.canClimb || !pressed) return;
+      } else if (!intent.actionPressed) return;
+      else climber.climbOn(limb, centre, this.velocity, this.attitude);
     } else {
       this.canClimb = false;
-      // A helped jump is going past the trunks to its branch.
-      if (this.aimed || !climber.catchInAir(centre, this.velocity, this.attitude, intent.x, intent.z)) return;
+      // A helped jump is going past the trunks to its branch, and a dive past rock.
+      if (this.aimed || !(climber.catchInAir(centre, this.velocity, this.attitude, intent.x, intent.z)
+        || this.river && !intent.crouchHeld && this.rock.catchInAir(centre, this.velocity, this.attitude, intent.x, intent.z))) return;
     }
     this.holdTree();
+  }
+
+  /** Out of the water and up the rock beside it. */
+  private tryRockFromWater(intent: MoveIntent): void {
+    const { swimmer, rock } = this;
+    this.canClimb = swimmer.under < 0.5 && rock.offerFromWater(swimmer.centre, this.yaw, swimmer.velocity, swimmer.attitude, intent.actionPressed);
+    if (!rock.active) return;
+    swimmer.leave();
+    this.wading = 0;
+    this.holdTree();
+  }
+
+  private stepRock(intent: MoveIntent, dt: number): void {
+    const { rock } = this;
+    const exit = rock.step(intent, dt);
+    this.attitude.copy(rock.attitude);
+    this.position.copy(rock.centre).addScaledVector(UP, -bodyHeight);
+    this.velocity.copy(rock.velocity);
+    if (exit) {
+      this.leaveTree(exit, rock.exitYaw);
+      this.offBranch = true;
+    }
+    this.placeRoot();
+    if (exit) return;
+    if (this.river && rock.phase === 'hold' && rock.velocity.y < 0) {
+      // Down into the water it lets go and floats.
+      const water = this.swimmer.read(rock.centre.x, rock.centre.y, rock.centre.z);
+      const floor = water && this.physics.floorBelow(rock.centre.x, rock.centre.y, rock.centre.z, 1);
+      if (water && water.surface > rock.centre.y && (floor === null || water.surface - floor > swimmingConfig.enter)) {
+        rock.drop();
+        this.swimmer.enter(rock.centre, this.velocity, this.attitude, this.yaw);
+        this.placeRoot();
+        return;
+      }
+    }
+    // The camera reads this as the way to look: into the rock, or on over the top of it.
+    if (rock.phase === 'hold' || rock.phase === 'move' || rock.phase === 'windUp') this.yaw = rock.lookYaw;
+    if (rock.phase === 'windUp') this.state = 'crouch';
+    else if (rock.move) this.state = MOVE_STATE[rock.move.kind];
+    else if (rock.phase !== 'hold') this.state = rock.phase === 'grab' ? 'grab' : 'dismount';
+    else if (rock.headFirst && rock.forwardSpeed > 0) this.state = 'descend';
+    else this.state = rock.forwardSpeed === 0 && rock.leftSpeed === 0 ? 'cling' : 'climb';
   }
 
   /** Clears everything that only means something off a tree. */
@@ -506,9 +560,9 @@ export class CharacterMovement {
     this.yawRate = 0;
   }
 
-  private leaveTree(exit: ClimbExit): void {
+  private leaveTree(exit: ClimbExit, yaw = this.climber.exitYaw): void {
     this.offBranch = false;
-    this.yaw = this.climber.exitYaw;
+    this.yaw = yaw;
     this.leftAttitude.copy(this.attitude);
     this.righting = 0;
     this.airTime = 0;

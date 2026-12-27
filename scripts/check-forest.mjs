@@ -15,7 +15,7 @@ const check = (name, ok, detail) => {
 
 try {
   const { Vector3 } = await load('three');
-  const { createLayout, groundHeight } = await load('/src/world/layout.ts');
+  const { createLayout, groundHeight, nearCrag } = await load('/src/world/layout.ts');
   const { fromTrail } = await load('/src/world/forest.ts');
   const { giantRadius } = await load('/src/world/giant.ts');
   const { SLIM } = await load('/src/world/slim.ts');
@@ -74,13 +74,14 @@ try {
       for (let k = 0; k < 6; k++) {
         const angle = k * 1.05 + x;
         const [sx, sz] = [x + Math.sin(angle) * (radius * 2 + 2.2), z + Math.cos(angle) * (radius * 2 + 2.2)];
+        if (nearCrag(sx, sz)) continue; // There is no running away through rock.
         const character = new CharacterMovement(physics, new Vector3(sx, groundHeight(sx, sz) + 0.3, sz), index, vines, new River());
         tries++;
         for (let i = 0; i < 300; i++) {
           // Straight at it, along it, then directly away.
           const turn = i < 90 ? Math.PI : i < 150 ? Math.PI / 2 : 0;
           const yaw = angle + turn;
-          character.step({ ...still, x: Math.sin(yaw), z: Math.cos(yaw), stickY: 1, viewYaw: yaw, sprint: k % 2 === 0, jumpPressed: i === 60 || i === 80, jumpHeld: i >= 60 && i < 95, actionPressed: i >= 150 && character.climber.phase === 'hold' }, DT);
+          character.step({ ...still, x: Math.sin(yaw), z: Math.cos(yaw), stickY: 1, viewYaw: yaw, sprint: k % 2 === 0, jumpPressed: i === 60 || i === 80, jumpHeld: i >= 60 && i < 95, actionPressed: i >= 150 && (character.climber.phase === 'hold' || character.rock.phase === 'hold') }, DT);
           body.copy(character.position).setY(character.position.y + 0.3);
           const depth = character.climber.active ? 0 : physics.overlap(body, 0.12, normal);
           if (depth > 0.16) inside++;

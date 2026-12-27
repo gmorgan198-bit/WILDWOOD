@@ -129,7 +129,8 @@ export class CharacterInterpolator {
     view.position.lerpVectors(this.previous, movement.position, alpha);
     view.root.lerpVectors(this.previousRoot, movement.root, alpha);
     view.attitude.slerpQuaternions(this.previousAttitude, movement.attitude, alpha);
-    const { climber, branch } = movement;
+    const { branch } = movement;
+    const climber = movement.rock.active ? movement.rock : movement.climber;
     const { climb } = view;
     const held = branch.active ? branch : climber;
     climb.phase = held.phase;

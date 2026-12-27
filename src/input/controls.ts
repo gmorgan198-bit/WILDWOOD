@@ -39,9 +39,10 @@ const PUSH: ButtonOffer = { label: 'Push', icon: 'push', command: 'action' };
 
 /** @param pushable whether there is something here to push. */
 export function chooseControls(movement: CharacterMovement, pushable: boolean): Controls {
-  const { swinger, swimmer, glider, branch, climber } = movement;
+  const { swinger, swimmer, glider, branch } = movement;
+  const climber = movement.rock.active ? movement.rock : movement.climber;
   if (swinger.active) return { main: LET_GO, low: DOWN, top: VINE_UP };
-  if (swimmer.active) return swimmer.under > 0.5 ? { main: RISE, low: DOWN, top: null } : { main: LEAP, low: DIVE, top: null };
+  if (swimmer.active) return swimmer.under > 0.5 ? { main: RISE, low: DOWN, top: null } : { main: LEAP, low: DIVE, top: movement.canClimb ? CLIMB : null };
   if (glider.active) return { main: FOLD, low: DIVE, top: null };
   if (branch.active) {
     // Beside the trunk there is no dropping: it climbs back on instead.
