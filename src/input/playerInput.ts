@@ -11,6 +11,7 @@ export interface ControlElements {
   jump: HTMLButtonElement;
   sprint: HTMLButtonElement;
   action: HTMLButtonElement;
+  crouch: HTMLButtonElement;
 }
 
 /** Turns touches into intent. Knows nothing about the character or camera. */
@@ -20,6 +21,7 @@ export class PlayerInput {
   private jumpHeld = false;
   private jumpPressed = false;
   private actionPressed = false;
+  private crouchPressed = false;
   private sprinting = false;
 
   constructor(private readonly elements: ControlElements, private readonly preferences: Preferences) {
@@ -28,6 +30,7 @@ export class PlayerInput {
     onPress(elements.jump, () => { this.jumpHeld = true; this.jumpPressed = true; }, () => { this.jumpHeld = false; });
     onPress(elements.sprint, () => this.setSprint(!this.sprinting));
     onPress(elements.action, () => { this.actionPressed = true; });
+    onPress(elements.crouch, () => { this.crouchPressed = true; });
   }
 
   /** Intent for one physics step, relative to where the camera faces. */
@@ -45,11 +48,12 @@ export class PlayerInput {
       jumpHeld: this.jumpHeld,
       jumpPressed: this.jumpPressed,
       actionPressed,
+      crouchPressed: this.crouchPressed,
       stickX: x,
       stickY: y,
       viewYaw: cameraYaw,
     };
-    this.jumpPressed = false;
+    this.jumpPressed = this.crouchPressed = false;
     return intent;
   }
 
@@ -72,6 +76,15 @@ export class PlayerInput {
     const { action } = this.elements;
     if (action.hidden !== (label === null)) action.hidden = label === null;
     if (label !== null && action.textContent !== label) action.textContent = label;
+  }
+
+  /** Shows the crouch button, lit while crouched, or hides it. */
+  offerCrouch(shown: boolean, on: boolean): void {
+    const { crouch } = this.elements;
+    if (crouch.hidden === shown) crouch.hidden = !shown;
+    if (crouch.classList.contains('on') === on) return;
+    crouch.classList.toggle('on', on);
+    crouch.setAttribute('aria-pressed', String(on));
   }
 
   private setSprint(on: boolean): void {

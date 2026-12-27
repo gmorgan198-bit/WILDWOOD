@@ -1,8 +1,10 @@
 import { MathUtils, Matrix4, Quaternion, Vector3 } from 'three';
+import { branchConfig } from '../data/branches';
 import { climbingConfig as config } from '../data/climbing';
 import type { PhysicsWorld } from '../physics/physicsWorld';
 import { type Limb, type LimbPoint, limbPoint } from '../world/limb';
-import type { LimbIndex } from '../world/limbIndex';
+import type { Junction, LimbIndex } from '../world/limbIndex';
+import { pose, spin, type TreeMove } from './treeMove';
 
 /** What the player wants while on a tree, as the stick is seen on screen. */
 export interface ClimbIntent {
@@ -15,9 +17,9 @@ export interface ClimbIntent {
   actionPressed: boolean;
 }
 
-/** `grab` and `dismount` are the moves on and off; `windUp` loads a leap. */
-export type ClimbPhase = 'off' | 'grab' | 'hold' | 'windUp' | 'dismount';
-export type ClimbExit = 'leap' | 'drop' | 'stand';
+/** `grab` and `dismount` are the moves on and off; `windUp` loads a leap; `move` is a planned move. */
+export type ClimbPhase = 'off' | 'grab' | 'hold' | 'windUp' | 'dismount' | 'move';
+export type ClimbExit = 'leap' | 'drop' | 'stand' | 'branch';
 
 const UP = new Vector3(0, 1, 0);
 const HEIGHT = config.bodyHeight;
@@ -46,11 +48,17 @@ export class Climber {
   progress = 0;
   /** Facing after stepping off or leaping. */
   exitYaw = 0;
+  /** Facing down the trunk. */
+  headFirst = false;
+  /** The planned move under way in the `move` phase. */
+  move: TreeMove | null = null;
 
   private along = 0;
   private alongSpeed = 0;
   private aroundSpeed = 0;
   private lean = 0;
+  private downHeld = 0;
+  private readonly turned = pose();
   private sideSign = 1;
   private released: Limb | null = null;
   private sinceReleased = 9;
@@ -75,7 +83,12 @@ export class Climber {
   private readonly basis = new Matrix4();
   private readonly turn = new Quaternion();
 
-  constructor(private readonly physics: PhysicsWorld, private readonly limbs: LimbIndex) {}
+  /** @param getOnto tries to move onto a branch. False if there is no clear way. */
+  constructor(
+    private readonly physics: PhysicsWorld,
+    private readonly limbs: LimbIndex,
+    private readonly getOnto: (junction: Junction, climber: Climber) => boolean = () => false,
+  ) {}
 
   get active(): boolean {
     return this.phase !== 'off';
@@ -89,6 +102,11 @@ export class Climber {
   offer(centre: Vector3, yaw: number): Limb | null {
     const { buttonReach, facing } = config.grab;
     return this.search(centre, buttonReach, (inwards) => inwards.x * Math.sin(yaw) + inwards.z * Math.cos(yaw) > facing);
+  }
+
+  /** From a branch, facing its trunk. */
+  climbFrom(limb: Limb, centre: Vector3, velocity: Vector3, attitude: Quaternion, rise: number): void {
+    this.beginGrab(limb, centre, velocity, attitude, config.grab.fromGround, centre.y + rise);
   }
 
   climbOn(limb: Limb, centre: Vector3, velocity: Vector3, attitude: Quaternion): void {
@@ -119,8 +137,10 @@ export class Climber {
     let exit: ClimbExit | null = null;
     if (this.phase === 'grab') this.followPath(dt, () => { this.phase = 'hold'; });
     else if (this.phase === 'dismount') this.followPath(dt, () => { exit = 'stand'; });
+    else if (this.phase === 'move') this.followMove(dt);
     else exit = this.climb(intent, dt);
-    this.velocity.subVectors(this.centre, this.last).divideScalar(dt);
+    // Going onto a branch it keeps the speed it had.
+    if (exit !== 'branch') this.velocity.subVectors(this.centre, this.last).divideScalar(dt);
     if (exit) this.release(exit, intent);
     return exit;
   }
@@ -145,7 +165,8 @@ export class Climber {
   private beginGrab(limb: Limb, centre: Vector3, velocity: Vector3, attitude: Quaternion, seconds: number, height: number): void {
     this.limb = limb;
     this.phase = 'grab';
-    this.alongSpeed = this.aroundSpeed = this.lean = 0;
+    this.alongSpeed = this.aroundSpeed = this.lean = this.downHeld = 0;
+    this.headFirst = false;
     limb.surface(centre, this.onBark, this.normal);
     this.along = limb.nearest(this.point.copy(centre).setY(height));
     // Sideways momentum carries a little way round the trunk.
@@ -209,10 +230,81 @@ export class Climber {
       this.phase = 'windUp';
       this.progress = 0;
     }
-    this.steer(intent.stickX * this.screenSide(intent.viewYaw), intent.stickY, intent.sprint, dt);
+    const left = intent.stickX * this.screenSide(intent.viewYaw);
+    const junction = this.wantedBranch(left, intent.stickY);
+    if (junction && this.getOnto(junction, this)) return 'branch';
+    if (this.maybeFlip(left, intent.stickY, dt)) return null;
+    this.steer(left, intent.stickY, intent.sprint, dt);
     this.travel(dt);
     if (intent.stickY < -0.2) this.maybeStepOff();
     return null;
+  }
+
+  // ------------------------------------------------------------ branches and turning over
+
+  /** The branch being steered onto, if one is in reach: beside it, or just below. */
+  private wantedBranch(left: number, up: number): Junction | null {
+    const { steer, side, down } = branchConfig.mount;
+    if (Math.hypot(left, up) < steer) return null;
+    for (const junction of this.limbs.junctions) {
+      if (junction.trunk !== this.limb) continue;
+      const angle = Math.atan2(junction.out.dot(this.left), junction.out.dot(this.normal));
+      const rise = junction.top.y - this.centre.y;
+      const beside = Math.abs(angle) > side.from && Math.abs(angle) < side.to && rise < side.above && rise > -side.below;
+      if (beside && left * Math.sign(angle) > steer) return junction;
+      if (Math.abs(angle) < down.within && rise < -down.from && rise > -down.to && up < -steer) return junction;
+    }
+    return null;
+  }
+
+  /** Holding down turns it head-first; pushing up turns it back. */
+  private maybeFlip(left: number, up: number, dt: number): boolean {
+    const { hold, push, minHeight, back, seconds } = config.flip;
+    this.downHeld = up < -push && Math.abs(left) < -up ? this.downHeld + dt : 0;
+    const wanted = this.headFirst ? up > back && up > Math.abs(left) : this.downHeld >= hold;
+    if (!wanted) return false;
+    const floor = this.physics.floorBelow(this.centre.x, this.centre.y, this.centre.z, minHeight);
+    if (!this.headFirst && floor !== null) return false;
+    const side = [this.sideSign, -this.sideSign].find((way) => this.roomToSwing(way));
+    if (side === undefined) return false;
+    this.barkUnderBody(this.turned.centre).addScaledVector(this.normal, HEIGHT);
+    this.headFirst = !this.headFirst;
+    this.lean = 0;
+    this.face(this.turned.attitude);
+    this.move = spin('flip', this.limb as Limb, seconds, this, this.turned, side, 0);
+    this.phase = 'move';
+    this.progress = 0;
+    this.alongSpeed = this.aroundSpeed = this.forwardSpeed = this.leftSpeed = 0;
+    return true;
+  }
+
+  /** Whether the front and back can sweep round without meeting another limb. */
+  private roomToSwing(way: number): boolean {
+    for (const { forward, height, radius } of config.spheres) {
+      for (const angle of [0.8, 1.57, 2.35]) {
+        this.barkUnderBody(this.point)
+          .addScaledVector(this.normal, height)
+          .addScaledVector(this.here.axis, forward * Math.cos(angle))
+          .addScaledVector(this.left, forward * Math.sin(angle) * way * (this.headFirst ? -1 : 1));
+        if (this.physics.overlapBeside(this.limb as Limb, this.point, radius, this.push) > 0) return false;
+      }
+    }
+    return true;
+  }
+
+  private followMove(dt: number): void {
+    const move = this.move as TreeMove;
+    this.progress = Math.min(this.progress + dt / move.seconds, 1);
+    move.at(this.progress, this);
+    if (this.progress < 1) return;
+    this.phase = 'hold';
+    this.move = null;
+    this.downHeld = 0;
+  }
+
+  /** Angle of the body on the bark: 0 is up the limb. */
+  private get heading(): number {
+    return this.headFirst ? Math.PI + this.lean : this.lean;
   }
 
   /** Which way round the trunk is "right" on screen. Holds steady when seen side-on. */
@@ -230,7 +322,8 @@ export class Climber {
       const speed = sprint && push > 0.3 ? config.speed.scramble : config.speed.climb;
       const strength = sprint ? 1 : push;
       const angle = Math.atan2(left, up);
-      wantUp = Math.cos(angle) * strength * (up > 0 ? speed.up : speed.down);
+      const down = this.headFirst ? (sprint && push > 0.3 ? config.descend.scramble : config.descend.climb) : speed.down;
+      wantUp = Math.cos(angle) * strength * (up > 0 ? speed.up : down);
       wantLeft = Math.sin(angle) * strength * speed.side;
       // Nearly straight means straight.
       if (Math.abs(wantLeft) < Math.abs(wantUp) * 0.12) wantLeft = 0;
@@ -252,19 +345,20 @@ export class Climber {
     const total = Math.hypot(this.alongSpeed, this.aroundSpeed);
     const { lean } = config;
     const diagonal = total > 0.05 ? (2 * Math.abs(this.alongSpeed) * this.aroundSpeed) / (total * total) : 0;
-    const target = diagonal * (this.alongSpeed >= 0 ? lean.up : -lean.down);
+    // Head-first, "into the diagonal" is the other way round.
+    const target = diagonal * (this.headFirst ? -lean.up : this.alongSpeed >= 0 ? lean.up : -lean.down);
     this.lean = MathUtils.damp(this.lean, target, lean.rate, dt);
   }
 
   /** Clear bark in the direction of travel, as far as it could matter. */
   private roomAhead(way: number): number {
     const limb = this.limb as Limb;
-    const front = config.spheres[way > 0 ? 1 : 2];
+    const front = config.spheres[way > 0 !== this.headFirst ? 1 : 2];
     if (way === 0) return LOOK_AHEAD;
     this.barkUnderBody(this.point)
       .addScaledVector(this.normal, front.height)
-      .addScaledVector(this.here.axis, front.forward * Math.cos(this.lean))
-      .addScaledVector(this.left, front.forward * Math.sin(this.lean));
+      .addScaledVector(this.here.axis, front.forward * Math.cos(this.heading))
+      .addScaledVector(this.left, front.forward * Math.sin(this.heading));
     const clear = this.physics.roomBeside(limb, this.point, this.direction.copy(this.here.axis).multiplyScalar(way), front.radius, LOOK_AHEAD);
     return way > 0 ? Math.min(clear, Math.max(limb.climbEnd - this.along, 0)) : clear;
   }
@@ -278,8 +372,8 @@ export class Climber {
         this.alongSpeed = MathUtils.clamp((this.along - before) / dt, -Math.abs(this.alongSpeed), Math.abs(this.alongSpeed));
       }
     }
-    const cos = Math.cos(this.lean);
-    const sin = Math.sin(this.lean);
+    const cos = Math.cos(this.heading);
+    const sin = Math.sin(this.heading);
     this.forwardSpeed = this.alongSpeed * cos + this.aroundSpeed * sin;
     this.leftSpeed = this.aroundSpeed * cos - this.alongSpeed * sin;
     this.barkUnderBody(this.centre).addScaledVector(this.normal, HEIGHT);
@@ -308,7 +402,7 @@ export class Climber {
   }
 
   private face(out: Quaternion): void {
-    this.direction.copy(this.here.axis).multiplyScalar(Math.cos(this.lean)).addScaledVector(this.left, Math.sin(this.lean));
+    this.direction.copy(this.here.axis).multiplyScalar(Math.cos(this.heading)).addScaledVector(this.left, Math.sin(this.heading));
     this.push.crossVectors(this.normal, this.direction);
     out.setFromRotationMatrix(this.basis.makeBasis(this.push, this.normal, this.direction));
   }
@@ -320,7 +414,7 @@ export class Climber {
     for (let pass = 0; pass < PASSES; pass++) {
       let along = 0;
       let around = 0;
-      const [cos, sin] = [Math.cos(this.lean), Math.sin(this.lean)];
+      const [cos, sin] = [Math.cos(this.heading), Math.sin(this.heading)];
       for (const { forward, height, radius } of config.spheres) {
         this.barkUnderBody(this.point)
           .addScaledVector(this.normal, height)
@@ -347,14 +441,15 @@ export class Climber {
   // ------------------------------------------------------------ leaving
 
   private maybeStepOff(): void {
-    const { height, seconds, distance } = config.stepOff;
+    const { height, seconds, distance } = this.headFirst ? config.stepOff.headFirst : config.stepOff;
     this.outward.copy(this.normal).setY(0).normalize();
     this.end.copy(this.barkUnderBody(this.point)).addScaledVector(this.outward, distance);
     const floor = this.physics.floorBelow(this.end.x, this.end.y + 0.3, this.end.z, 1.5);
     if (floor === null || this.point.y - floor > height) return;
     this.end.y = floor + HEIGHT;
     this.phase = 'dismount';
-    this.exitYaw = Math.atan2(-this.outward.x, -this.outward.z);
+    const facing = this.headFirst ? 1 : -1;
+    this.exitYaw = Math.atan2(facing * this.outward.x, facing * this.outward.z);
     this.endAttitude.setFromAxisAngle(UP, this.exitYaw);
     this.turn.copy(this.attitude);
     this.beginPath(this.start.copy(this.centre), this.velocity, this.turn, seconds, this.outward);
@@ -367,13 +462,15 @@ export class Climber {
     this.phase = 'off';
     this.limb = null;
     this.forwardSpeed = this.leftSpeed = 0;
+    if (exit === 'branch') return;
+    const facing = this.headFirst ? 1 : -1;
     if (exit === 'stand') {
       this.velocity.set(0, 0, 0);
       return;
     }
     const out = this.direction.copy(this.normal).setY(0).normalize();
     if (exit === 'drop') {
-      this.exitYaw = Math.atan2(-out.x, -out.z);
+      this.exitYaw = Math.atan2(facing * out.x, facing * out.z);
       this.velocity.set(out.x * config.drop.out, 0, out.z * config.drop.out);
       return;
     }

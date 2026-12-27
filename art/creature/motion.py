@@ -494,6 +494,143 @@ def grab(rig, t):
         rig.turn(f"ear{n}", pitch=ears)
 
 
+# ---------------------------------------------------------------- on branches
+# Written flat like the climbing clips: y = 0 is the top of the branch and Z runs along
+# it. Measured in small climbing mammals: on thin poles they go slower, keep each paw down
+# for longer and the body level, and head-first descents are slower than climbing up.
+BRANCH = {
+    "balance": dict(frames=34, duty=0.76, travel=0.200, lift=0.026, hind=(0.00, 0.50), fore=(0.24, 0.74)),
+    "crawl": dict(frames=32, duty=0.74, travel=0.230, lift=0.022, hind=(0.00, 0.50), fore=(0.24, 0.74)),
+    "descend": dict(frames=30, duty=0.76, travel=0.240, lift=0.028, hind=(0.00, 0.50), fore=(0.25, 0.75)),
+}
+
+
+def branch_speed(name):
+    g = BRANCH[name]
+    return g["travel"] / (g["duty"] * g["frames"] / FPS)
+
+
+def poise(rig, t):
+    """Still on a thin branch: low, paws in line, the tail doing the balancing."""
+    a = TAU * t
+    rig.move("hips", 0.004 * np.sin(a), -0.040 + 0.002 * np.sin(2 * a), 0)
+    rig.turn("hips", roll=2 * np.sin(a))
+    rig.spine(2 - 1.2 * np.sin(2 * a), roll=-2 * np.sin(a))
+    rig.look(pitch=5 + 1.2 * np.sin(2 * a + 0.6), neck=2 + 1.5 * np.sin(2 * a))
+    for s in SIDES:
+        rig.hind(s, v(-s * 0.036, 0, 0.012 + s * 0.014))
+        rig.fore(s, v(-s * 0.036, 0, 0.004 - s * 0.016))
+    rig.tail(5, 0.2, sway=11, phase=a, wave=2)
+
+
+def balance(rig, t):
+    """One careful paw at a time, nearly in line. The back stays level throughout."""
+    g, a = BRANCH["balance"], TAU * t
+    hind_load = [load(t - g["hind"][k], g["duty"]) for k in range(2)]
+    drive = hind_load[0] - hind_load[1]
+    rig.move("hips", 0.006 * drive, -0.042 + 0.002 * np.cos(2 * a - 0.9), 0)
+    rig.turn("hips", yaw=4 * np.cos(a), roll=-3 * drive)
+    rig.spine(3, yaw=-8 * np.cos(a), roll=4 * drive)
+    rig.look(pitch=7 + np.sin(2 * a - 0.6), neck=10 + 1.5 * np.sin(2 * a - 0.2))
+    for k, s in enumerate(SIDES):
+        rig.move(f"scapula{NAME[s]}", 0, 0.018 * load(t - g["fore"][k], g["duty"]) - 0.004, 0)
+        z, y, pitch, curl = paw(t - g["hind"][k], g["duty"], g["travel"], g["lift"], 38)
+        rig.hind(s, v(-s * 0.040, y, z + 0.030), pitch, curl)
+        z, y, pitch, curl = paw(t - g["fore"][k], g["duty"], g["travel"], g["lift"], 56)
+        rig.fore(s, v(-s * 0.040, y, z + 0.014), pitch, curl)
+    # The tail swings against the hips, as a counterweight.
+    rig.tail(3, 0, sway=13, phase=a + np.pi / 2, wave=2)
+
+
+def lurk(rig, t):
+    """Crouched flat to the branch, shoulder blades proud, watching."""
+    a = TAU * t
+    rig.move("hips", 0, -0.088 + 0.002 * np.sin(2 * a), -0.006)
+    rig.spine(3 - np.sin(2 * a))
+    rig.look(pitch=1 + np.sin(2 * a + 0.6), neck=10 + np.sin(2 * a))
+    for s in SIDES:
+        rig.move(f"scapula{NAME[s]}", 0, 0.014, 0)
+        rig.hind(s, v(s * 0.004, 0, 0.034 + s * 0.012))
+        rig.fore(s, v(-s * 0.006, 0, 0.020 - s * 0.012))
+    rig.tail(3, 0, sway=6, phase=a, wave=2)
+    for n in NAME.values():
+        rig.turn(f"ear{n}", pitch=-10)
+
+
+def crawl(rig, t):
+    """The stalk of a hunting cat: belly low and level, blades rising by turns."""
+    g, a = BRANCH["crawl"], TAU * t
+    hind_load = [load(t - g["hind"][k], g["duty"]) for k in range(2)]
+    drive = hind_load[0] - hind_load[1]
+    rig.move("hips", 0.006 * drive, -0.086 + 0.002 * np.cos(2 * a - 0.9), 0)
+    rig.turn("hips", yaw=5 * np.cos(a), roll=-3 * drive)
+    rig.spine(4, yaw=-10 * np.cos(a), roll=4 * drive)
+    rig.look(pitch=2 + np.sin(2 * a - 0.6), neck=14 + np.sin(2 * a - 0.2))
+    for k, s in enumerate(SIDES):
+        rig.move(f"scapula{NAME[s]}", 0, 0.026 * load(t - g["fore"][k], g["duty"]), 0)
+        z, y, pitch, curl = paw(t - g["hind"][k], g["duty"], g["travel"], g["lift"], 34)
+        rig.hind(s, v(-s * 0.012, y, z + 0.034), pitch, curl)
+        z, y, pitch, curl = paw(t - g["fore"][k], g["duty"], g["travel"], g["lift"], 48)
+        rig.fore(s, v(-s * 0.016, y, z + 0.018), pitch, curl)
+    rig.tail(1, 0, sway=5, phase=a, wave=2)
+    for n in NAME.values():
+        rig.turn(f"ear{n}", pitch=-14)
+
+
+def descend(rig, t):
+    """Head-first down a trunk. The forelegs brace, the hind claws hang on behind,
+    and the head stays up to look where it is going."""
+    g, a = BRANCH["descend"], TAU * t
+    fore_load = [load(t - g["fore"][k], g["duty"]) for k in range(2)]
+    hind_load = [load(t - g["hind"][k], g["duty"]) for k in range(2)]
+    pull, drive = fore_load[0] - fore_load[1], hind_load[0] - hind_load[1]
+    rig.move("hips", 0.008 * drive, HUG + 0.004 + 0.004 * np.cos(2 * a), 0.006 * np.sin(2 * a - 0.6) - 0.012)
+    rig.turn("hips", yaw=-6 * drive, roll=-3 * drive, pitch=-2)
+    rig.spine(1 + 1.5 * np.sin(2 * a), yaw=11 * pull, roll=3 * pull)
+    rig.look(pitch=-20 + 1.5 * np.sin(2 * a - 0.6), neck=-12 + 1.5 * np.sin(2 * a))
+    for k, s in enumerate(SIDES):
+        rig.move(f"scapula{NAME[s]}", 0, 0.016 * fore_load[k], 0)
+        hz, hy, hp, hc = paw(t - g["hind"][k], g["duty"], g["travel"], g["lift"], 32)
+        fz, fy, fp, fc = paw(t - g["fore"][k], g["duty"], g["travel"], g["lift"], 36)
+        clung(rig, s, v(0, fy, fz - 0.010), v(0, hy, hz), fp, fc, hp, hc)
+    rig.tail(12, -0.6, sway=6, phase=a, wave=2)
+
+
+def pivot(rig, t):
+    """Turning about on the spot: the haunches sink, the chest lifts and swings round,
+    and the forepaws come down facing the other way."""
+    k = [0, 0.2, 0.45, 0.75, 1]
+    y, pitch, spine, neck = curve(t, k, [-0.012, -0.050, -0.056, -0.034, -0.012], [0, -9, -15, -5, 0],
+                                  [0, 5, -6, 3, 0], [-3, 4, 2, 4, -3])
+    rig.move("hips", 0, y, 0)
+    rig.turn("hips", pitch=pitch)
+    rig.spine(spine)
+    rig.look(pitch=5, neck=neck)
+    up = np.sin(np.pi * t) ** 1.5
+    for s in SIDES:
+        rig.hind(s, v(0, 0, 0.012))
+        rig.fore(s, v(-s * 0.010 * up, 0.075 * up, 0.004 - 0.02 * up), 42 * up, 34 * up)
+    rig.tail(8 - 6 * up, 0.5)
+
+
+def pull_up(rig, t):
+    """From the trunk onto a branch: long reach, hard haul, then the hind legs step up."""
+    k = [0, 0.22, 0.45, 0.70, 0.88, 1]
+    y, z, pitch, spine = curve(t, k, [HUG, -0.070, -0.086, -0.074, -0.040, -0.012], [-0.004, 0.016, 0.010, -0.010, -0.004, 0],
+                               [-3, -10, -4, 6, 2, 0], [2, -12, 4, 18, 8, 0])
+    look, neck = curve(t, k, [-9, -8, -2, 4, 4, 1], [-4, -6, 0, 10, 4, -3])
+    rig.move("hips", 0, y, z)
+    rig.turn("hips", pitch=pitch)
+    rig.spine(spine)
+    rig.look(pitch=look, neck=neck)
+    planted(rig, fore=v(0, 0, 0.004), hind=v(0, 0, 0.012))
+    base, = curve(t, k, [10, -4, -10, 2, 10, 8])
+    rig.tail(base, -0.4)
+    ears, = curve(t, k, [0, -16, -22, -14, -4, 0])
+    for n in NAME.values():
+        rig.turn(f"ear{n}", pitch=ears)
+
+
 # name: (pose function, frames, loops)
 CLIPS = {
     "idle": (idle, 120, True),
@@ -513,6 +650,14 @@ CLIPS = {
     "climbRight": (lambda rig, t: climbing(rig, t, "climbRight"), CLIMB["climbRight"]["frames"], True),
     "scramble": (scramble, CLIMB["scramble"]["frames"], True),
     "grab": (grab, 18, False),
+    # Added after the approved clips, which stay exactly as they were.
+    "poise": (poise, 120, True),
+    "balance": (balance, BRANCH["balance"]["frames"], True),
+    "lurk": (lurk, 120, True),
+    "crawl": (crawl, BRANCH["crawl"]["frames"], True),
+    "descend": (descend, BRANCH["descend"]["frames"], True),
+    "pivot": (pivot, 22, False),
+    "pullUp": (pull_up, 24, False),
 }
 
 

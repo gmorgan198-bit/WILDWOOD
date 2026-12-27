@@ -30,9 +30,10 @@ export class Game {
     this.lighting = addLighting(this.scene);
     this.world = addTestScene(this.scene, createLayout());
     addGrove(this.scene, limbs);
-    this.movement = new CharacterMovement(physics, new Vector3(0, groundHeight(0, 0) + 0.1, 0), new LimbIndex(limbs));
+    const index = new LimbIndex(limbs);
+    this.movement = new CharacterMovement(physics, new Vector3(0, groundHeight(0, 0) + 0.1, 0), index);
     this.character = new CharacterInterpolator(this.movement);
-    this.animator = new CreatureAnimator(rig, physics);
+    this.animator = new CreatureAnimator(rig, physics, index);
     this.scene.add(this.animator.node);
     this.camera = new FollowCamera(physics, preferences);
   }
@@ -50,7 +51,7 @@ export class Game {
     if (pressed) this.nearby?.interact(this.movement.position);
     this.movement.step(this.input.readMove(this.camera.yaw, pressed && !this.nearby), seconds);
     this.world.step(seconds);
-    this.nearby = this.movement.climber.active ? null : nearestInteractable(this.movement.position, this.world.interactables);
+    this.nearby = this.movement.onTree ? null : nearestInteractable(this.movement.position, this.world.interactables);
   }
 
   /** Brings visuals up to the current moment, ready to draw. */
@@ -61,10 +62,14 @@ export class Game {
     this.camera.update(this.input.readLook(), view, seconds);
     this.lighting.follow(view.position);
     this.input.offerAction(this.nearby?.label ?? this.climbLabel());
+    const { active, crouched } = this.movement.branch;
+    this.input.offerCrouch(active, crouched);
   }
 
   private climbLabel(): string | null {
-    if (this.movement.climber.phase === 'hold') return 'Drop';
+    const { climber, branch } = this.movement;
+    if (branch.atTrunk) return 'Climb';
+    if (climber.phase === 'hold' || branch.phase === 'hold') return 'Drop';
     return this.movement.canClimb ? 'Climb' : null;
   }
 }

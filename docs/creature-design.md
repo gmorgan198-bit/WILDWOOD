@@ -44,6 +44,20 @@ Measured in climbing primates. No measurements of climbing leopards were found:
   ([Granatosky 2019](https://doi.org/10.1242/jeb.185702)). Here 2.8 paws hold on average.
 - Forelimbs mostly pull, hindlimbs mostly push ([Hanna 2017](https://doi.org/10.1242/jeb.157628)).
 
+Measured in small climbers on branches, according to PubMed. No measurements of leopards
+on branches were found:
+- Marmosets slow down, hold on longer and move more smoothly on thinner poles
+  ([Young 2016](https://doi.org/10.1242/jeb.140939)), with shorter strides
+  ([Young 2009](https://doi.org/10.1002/ajpa.20953)). They keep a paw down at all times
+  on narrow ones ([Chadwell 2015](https://doi.org/10.1002/ajpa.22683)).
+- Squirrels also slow down on thinner poles ([Dunham 2019](https://doi.org/10.1002/jez.2242)).
+- Most mammals other than primates come down trunks head-first, slower and with more paws
+  on ([Toussaint 2026](https://doi.org/10.7554/eLife.108268)). Aye-ayes do too, with their
+  weight held back ([Kivell 2010](https://doi.org/10.1242/jeb.040014)).
+
+Judgement, not measured, on branches: the speeds and thicknesses, the pull-up, turning
+round, crouch and crawl poses, tail use, landing footfalls and the aim help.
+
 Judgement, not measured: walk and trot cadence, flight poses, landing timing. In
 climbing: speeds and rhythm, the bounding scramble, how a trunk is caught, the twist
 off it, the tail, and which paw follows which.
@@ -60,13 +74,13 @@ off it, the tail, and which paw follows which.
 40 bones, all resting unrotated so X is pitch, Y yaw and Z roll. The final model
 must keep these bone names and rest positions.
 Layers run in order: clips, spine and head and tail and ears and blink, body
-tilt, foot placement or bark grip, membranes. Gameplay never reads the animation.
+tilt, foot placement or bark grip, tail kept off bark, membranes. Gameplay never reads the animation.
 
 ## Budget
 Final model: 35k triangles close up, with 15k and 5k LODs, 4 materials or fewer,
 2K textures as KTX2. Fur: textured fur cards at ruff, tail and elbows, plus a
 few shell layers on the high setting only, subject to phone measurements.
-The stand-in has about 32k triangles, one 1K texture, and is 1.1 MB.
+The stand-in has about 32k triangles, one 1K texture, and is 1.6 MB with 24 clips.
 
 ## Missing for the final model
 | Asset | Needed for | Source |
@@ -76,7 +90,7 @@ The stand-in has about 32k triangles, one 1K texture, and is 1.1 MB.
 | Fur cards | Ruff, tail, elbows, crest | Artist |
 | Facial shapes: blink, brow, snarl, cheek | Expression | Artist |
 | Refined skin weights and corrective shapes | Shoulders and hips at full stretch | Artist |
-| Clips: glide, branches and hanging, swim, groom | Their own stages | Scripted, then artist polish |
+| Clips: glide, hanging, swim, groom | Their own stages | Scripted, then artist polish |
 | Polish of idle, walk, jog, sprint, charge, launch, bound, leap, fall, land | Personality | Artist |
 
 ## Stand-in limits

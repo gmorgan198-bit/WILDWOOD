@@ -133,6 +133,14 @@ button {
   font-size: 14px;
 }
 
+#crouch {
+  right: calc(30px + env(safe-area-inset-right));
+  bottom: calc(134px + env(safe-area-inset-bottom));
+  width: 60px;
+  height: 60px;
+  font-size: 13px;
+}
+
 #settings-panel {
   position: fixed;
   top: calc(60px + env(safe-area-inset-top));

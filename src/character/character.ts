@@ -1,6 +1,7 @@
 import { Quaternion, Vector3 } from 'three';
 import type { Limb } from '../world/limb';
 import type { ClimbPhase } from './climber';
+import type { TreeMove } from './treeMove';
 import type { CharacterMovement } from './characterMovement';
 import type { MovementState } from './movementState';
 
@@ -35,6 +36,14 @@ export interface ClimbView {
   /** Speeds in the body's own directions. */
   forward: number;
   left: number;
+  /** On top of a branch rather than clinging to a trunk. */
+  onBranch: boolean;
+  headFirst: boolean;
+  crouched: boolean;
+  /** 1 on a branch thin enough to need balancing. */
+  narrow: number;
+  /** The planned move under way in the `move` phase. */
+  move: TreeMove | null;
 }
 
 /** Blends the last two physics steps so motion is smooth at any refresh rate. */
@@ -43,7 +52,7 @@ export class CharacterInterpolator {
     position: new Vector3(), groundNormal: new Vector3(0, 1, 0), yaw: 0, yawRate: 0, speed: 0,
     verticalSpeed: 0, grounded: false, state: 'fall', landingImpact: 0, landings: 0,
     launchProgress: 0, airProgress: 0, landingIn: 0, root: new Vector3(), attitude: new Quaternion(),
-    climb: { phase: 'off', limb: null, progress: 0, forward: 0, left: 0 },
+    climb: { phase: 'off', limb: null, progress: 0, forward: 0, left: 0, onBranch: false, headFirst: false, crouched: false, narrow: 0, move: null },
   };
   private readonly previous = new Vector3();
   private readonly previousRoot = new Vector3();
@@ -67,18 +76,25 @@ export class CharacterInterpolator {
     view.position.lerpVectors(this.previous, movement.position, alpha);
     view.root.lerpVectors(this.previousRoot, movement.root, alpha);
     view.attitude.slerpQuaternions(this.previousAttitude, movement.attitude, alpha);
-    const { climber } = movement;
-    view.climb.phase = climber.phase;
-    view.climb.limb = climber.limb;
-    view.climb.progress = climber.progress;
-    view.climb.forward = climber.forwardSpeed;
-    view.climb.left = climber.leftSpeed;
+    const { climber, branch } = movement;
+    const { climb } = view;
+    const held = branch.active ? branch : climber;
+    climb.phase = held.phase;
+    climb.limb = held.limb;
+    climb.progress = held.progress;
+    climb.forward = held.forwardSpeed;
+    climb.left = branch.active ? 0 : climber.leftSpeed;
+    climb.move = held.move;
+    climb.onBranch = branch.active;
+    climb.headFirst = climber.active && climber.headFirst;
+    climb.crouched = branch.crouched;
+    climb.narrow = branch.active ? branch.narrow : 0;
     const turn = movement.yaw - this.previousYaw;
     view.yaw = this.previousYaw + Math.atan2(Math.sin(turn), Math.cos(turn)) * alpha;
     view.groundNormal.copy(movement.groundNormal);
     view.yawRate = movement.yawRate;
-    view.speed = climber.active ? Math.hypot(climber.forwardSpeed, climber.leftSpeed) : movement.horizontalSpeed;
-    view.verticalSpeed = climber.active ? 0 : movement.velocity.y;
+    view.speed = movement.onTree ? Math.hypot(climb.forward, climb.left) : movement.horizontalSpeed;
+    view.verticalSpeed = movement.onTree ? 0 : movement.velocity.y;
     view.grounded = movement.grounded;
     view.state = movement.state;
     view.landingImpact = movement.landingImpact;

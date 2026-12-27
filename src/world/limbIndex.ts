@@ -1,18 +1,32 @@
-import { type Vector3 } from 'three';
-import type { Limb } from './limb';
+import { Vector3 } from 'three';
+import { type Limb, limbPoint } from './limb';
 
 const CELL = 2;
 /** Furthest anything may ask about. Limbs are filed in every cell this close to them. */
 const REACH = 1.2;
 const NONE: readonly Limb[] = [];
 
+/** Where a branch leaves its trunk. */
+export interface Junction {
+  readonly trunk: Limb;
+  readonly branch: Limb;
+  /** Distance along the branch at which its top comes out of the trunk's bark. */
+  readonly exit: number;
+  /** Top of the bark there. */
+  readonly top: Vector3;
+  /** Level direction out from the trunk. */
+  readonly out: Vector3;
+}
+
 const key = (x: number, y: number, z: number): string => `${x},${y},${z}`;
 
 /** Finds the few limbs near a point without looking at the rest of the forest. */
 export class LimbIndex {
+  readonly junctions: readonly Junction[];
   private readonly cells = new Map<string, Limb[]>();
 
   constructor(readonly limbs: readonly Limb[]) {
+    this.junctions = limbs.flatMap((branch) => (branch.data.kind === 'branch' && branch.data.climbable ? findJunction(branch, limbs) ?? [] : []));
     for (const limb of limbs) {
       if (!limb.data.climbable) continue;
       for (const { centre: { x, y, z }, radius } of limb.samples) {
@@ -33,4 +47,19 @@ export class LimbIndex {
     if (!held) this.cells.set(cell, [limb]);
     else if (!held.includes(limb)) held.push(limb);
   }
+}
+
+function findJunction(branch: Limb, limbs: readonly Limb[]): Junction | null {
+  const here = limbPoint();
+  const [bark, away, top] = [new Vector3(), new Vector3(), new Vector3()];
+  branch.at(0, here);
+  const trunk = limbs.find((limb) => limb.data.kind === 'trunk' && limb.surface(here.centre, bark, away) < 0);
+  if (!trunk) return null;
+  let exit = 0;
+  do {
+    exit += 0.01;
+    branch.at(exit, here);
+    top.copy(here.centre).setY(here.centre.y + here.radius);
+  } while (exit < branch.climbEnd && trunk.surface(top, bark, away) < 0);
+  return { trunk, branch, exit, top, out: here.axis.clone().setY(0).normalize() };
 }

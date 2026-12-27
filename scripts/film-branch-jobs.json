@@ -1,0 +1,17 @@
+[
+  {"name": "branchwalk", "at": [-9, 3, 2], "yaw": 0, "camYaw": 0, "on": ["Oak branch 1", 0.7, 1], "script": [{"f": 20, "x": 0.43, "y": 0.25}], "start": 60, "every": 4, "frames": 24, "view": [0.5, 0.2, 1.7]},
+  {"name": "branchrun", "at": [-9, 3, 2], "yaw": 0, "camYaw": 0, "on": ["Oak branch 1", 0.65, 1], "script": [{"f": 10, "x": 0.86, "y": 0.5, "sprint": true}], "start": 10, "every": 3, "frames": 40, "view": [0.5, 0.2, 1.9]},
+  {"name": "balance", "at": [-9, 3, 2], "yaw": 0, "camYaw": 0, "on": ["Oak branch 2", 2.2, 1], "script": [{"f": 30, "x": 0.54, "y": -0.84}, {"f": 150, "x": 0, "y": 0}], "start": 20, "every": 6, "frames": 32, "view": [-0.6, 0.2, 1.6]},
+  {"name": "turnround", "at": [-9, 3, 2], "yaw": 0, "camYaw": 0, "on": ["Oak branch 1", 1.6, 1], "script": [{"f": 20, "x": -0.86, "y": -0.5}, {"f": 100, "x": 0, "y": 0}], "start": 18, "every": 2, "frames": 32, "view": [0.5, 0.35, 1.8]},
+  {"name": "crawl", "at": [-9, 3, 2], "yaw": 0, "camYaw": 0, "on": ["Oak branch 1", 0.8, 1], "script": [{"f": 10, "crouch": true}, {"f": 40, "x": 0.86, "y": 0.5}, {"f": 150, "x": -0.86, "y": -0.5}], "start": 8, "every": 6, "frames": 40, "view": [0.5, 0.2, 1.8]},
+  {"name": "totrunk", "at": [-9, 3, 2], "yaw": 0, "camYaw": 0, "on": ["Oak branch 1", 1.0, -1], "script": [{"f": 10, "x": -0.86, "y": -0.5}, {"f": 60, "x": 0, "y": 0}], "start": 24, "every": 2, "frames": 32, "view": [0.5, 0.2, 2.4], "fixed": [-9.8, 2.9, 1.9]},
+  {"name": "headfirst", "at": [-8.4, 0.6, 1.6], "yaw": -1.5708, "script": [{"f": 50, "act": true}, {"f": 90, "y": 1}, {"f": 230, "y": -1}], "start": 250, "every": 5, "frames": 48, "view": [0.6, 0.1, 2.8], "fixed": [-8.8, 0.1, 1.6]},
+  {"name": "stepdown", "at": [-9, 3, 2], "yaw": 0, "script": [{"f": 10, "x": -0.86, "y": -0.5}, {"f": 45, "look": 2.1, "x": 0, "y": 0}, {"f": 90, "y": 0.5}, {"f": 110, "y": -0.5}], "start": 108, "every": 3, "frames": 32, "view": [0.5, 0.2, 2.4], "camYaw": 0, "on": ["Oak branch 1", 0.8, -1], "fixed": [-9.8, 2.9, 1.9]},
+  {"name": "hop", "at": [-9, 3, 2], "yaw": 0, "camYaw": 0, "on": ["Beech branch 1", 2.0, 1], "script": [{"f": 10, "x": -1, "y": 0.0}, {"f": 12, "jump": true}, {"f": 40, "x": 0, "y": 0}], "start": 8, "every": 2, "frames": 48, "view": [0.2, 0.15, 2.6]},
+  {"name": "branchdrop", "at": [-9, 3, 2], "yaw": 0, "camYaw": 0, "on": ["Oak branch 1", 1.6, 1], "script": [{"f": 10, "act": true}], "start": 9, "every": 2, "frames": 40, "view": [0.5, 0.2, 2.6]},
+  {"name": "pullR", "at": [-9, 3, 2], "yaw": 0, "beside": ["Oak branch 1", 1.2, 0.1], "script": [{"f": 50, "x": -1}, {"f": 140, "x": 0}], "start": 48, "every": 3, "frames": 40, "view": [-0.7, 0.35, 2.2]},
+  {"name": "pullL", "at": [-9, 3, 2], "yaw": 0, "beside": ["Oak branch 1", -1.2, 0.1], "script": [{"f": 50, "x": 1}, {"f": 140, "x": 0}], "start": 48, "every": 3, "frames": 40, "view": [0.7, 0.35, 2.2]},
+  {"name": "pullthin", "at": [-9, 3, 2], "yaw": 0, "beside": ["Pine branch 1", 1.2, 0.1], "script": [{"f": 50, "x": -1}, {"f": 140, "x": 0}], "start": 48, "every": 3, "frames": 40, "view": [-0.7, 0.35, 2.2]},
+  {"name": "tobranchjump", "at": [-9, 3, 2], "yaw": 0, "camYaw": 0, "on": ["Beech branch 1", 1.0, 1], "script": [{"f": 10, "x": 0, "y": -1}, {"f": 14, "jump": true}, {"f": 40, "y": 0}], "start": 12, "every": 2, "frames": 40, "view": [0.9, 0.12, 2.6]},
+  {"name": "narrow", "at": [-9, 3, 2], "yaw": 0, "camYaw": 0, "on": ["Pine branch 1", 2.2, 1], "script": [{"f": 5, "x": -1, "y": -0.3}], "start": 3, "every": 5, "frames": 32, "view": [1.2, 0.3, 1.5]}
+]

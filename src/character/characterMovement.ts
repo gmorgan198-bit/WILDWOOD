@@ -1,23 +1,38 @@
 import { MathUtils, Quaternion, Vector3 } from 'three';
+import { branchConfig } from '../data/branches';
 import { climbingConfig } from '../data/climbing';
 import { movementConfig as config } from '../data/movement';
 import type { PhysicsWorld } from '../physics/physicsWorld';
 import { LimbIndex } from '../world/limbIndex';
 import { BodyCollider } from './bodyCollider';
-import { Climber, type ClimbExit, type ClimbIntent } from './climber';
+import { aimAtBranch } from './branchAim';
+import { type BranchExit, type BranchIntent, BranchWalker } from './branchWalker';
+import { Climber, type ClimbExit } from './climber';
 import { type GroundReading, GroundSensor } from './groundSensor';
 import { type MovementState, nextState } from './movementState';
+import type { TreeMoveKind } from './treeMove';
 
 /** What the player wants, already turned into world directions. */
-export interface MoveIntent extends ClimbIntent {
-  /** Desired direction on the ground, length 0..1. */
-  x: number;
-  z: number;
+export interface MoveIntent extends BranchIntent {
   jumpHeld: boolean;
 }
 
 const UP = new Vector3(0, 1, 0);
+
+const negate = (q: Quaternion): Quaternion => q.set(-q.x, -q.y, -q.z, -q.w);
+
+/** Past half a turn the short way round is the other way, which would show as a snap. */
+function slerpLongWay(out: Quaternion, from: Quaternion, to: Quaternion, dot: number, t: number): void {
+  const angle = Math.acos(MathUtils.clamp(dot, -0.999, 1));
+  const a = Math.sin((1 - t) * angle);
+  const b = Math.sin(t * angle);
+  out.set(from.x * a + to.x * b, from.y * a + to.y * b, from.z * a + to.z * b, from.w * a + to.w * b).normalize();
+}
 const { bodyHeight } = climbingConfig;
+
+const MOVE_STATE: Record<TreeMoveKind, MovementState> = {
+  flip: 'turn', turn: 'turn', pullUp: 'pullUp', stepDown: 'pullUp', settle: 'land', dropOff: 'dismount',
+};
 
 const LAUNCH_SPEED = Math.sqrt(2 * config.jump.riseGravity * config.jump.height);
 
@@ -38,6 +53,7 @@ export class CharacterMovement {
   /** Where the soles rest: the ground below, or the bark. Equals `position` when upright. */
   readonly root = new Vector3();
   readonly climber: Climber;
+  readonly branch: BranchWalker;
   /** True when the Climb button would do something. */
   canClimb = false;
 
@@ -51,6 +67,8 @@ export class CharacterMovement {
   private anticipation = 1;
   private airTime = 0;
   private leaping = false;
+  /** Set while a helped jump is on its way to a branch. */
+  private aimed = false;
   private jumpCut = false;
   /** 0 at an ordinary sprint, 1 flat out. Kept through a jump. */
   private charge = 0;
@@ -61,10 +79,16 @@ export class CharacterMovement {
   private readonly upright = new Quaternion();
   private righting = 1;
   private rightingTime = 1;
+  /** Where it was righting to last step, so turning far in the air can't flip it over. */
+  private readonly rightingTo = new Quaternion();
+  /** Only off a branch: a leap off a trunk is approved as it is, and can still flip there. */
+  private offBranch = false;
   private readonly centre = new Vector3();
 
-  constructor(private readonly physics: PhysicsWorld, spawn: Vector3, limbs = new LimbIndex([])) {
-    this.climber = new Climber(physics, limbs);
+  constructor(private readonly physics: PhysicsWorld, spawn: Vector3, private readonly limbs = new LimbIndex([])) {
+    this.branch = new BranchWalker(physics, limbs);
+    this.climber = new Climber(physics, limbs, (junction, climber) =>
+      this.branch.mount(junction, climber, climber.velocity, climber.headFirst));
     this.sensor = new GroundSensor(physics);
     this.body = new BodyCollider(physics);
     this.spawn.copy(spawn);
@@ -75,9 +99,15 @@ export class CharacterMovement {
     return Math.hypot(this.velocity.x, this.velocity.z);
   }
 
+  /** Held by a trunk or a branch. */
+  get onTree(): boolean {
+    return this.climber.active || this.branch.active;
+  }
+
   /** 0..1 through the push before take-off. */
   get launchProgress(): number {
     if (this.climber.phase === 'windUp') return this.climber.progress;
+    if (this.branch.phase === 'windUp') return this.branch.progress;
     return this.crouchTime < 0 ? 0 : Math.min(this.crouchTime / this.anticipation, 1);
   }
 
@@ -94,8 +124,10 @@ export class CharacterMovement {
   step(intent: MoveIntent, dt: number): void {
     this.updateTimers(intent, dt);
     this.climber.tick(dt);
-    if (!this.climber.active) this.tryClimb(intent);
+    this.branch.tick(dt);
+    if (!this.onTree) this.tryClimb(intent);
     if (this.climber.active) this.stepClimb(intent, dt);
+    else if (this.branch.active) this.stepBranch(intent, dt);
     else this.stepUpright(intent, dt);
   }
 
@@ -105,6 +137,11 @@ export class CharacterMovement {
     this.updateJump(intent, dt);
     if (!this.grounded) this.applyGravity(intent, dt);
     this.move(dt);
+    if (this.branch.active) {
+      this.state = 'land';
+      this.placeRoot();
+      return;
+    }
     this.predictLanding(dt);
     this.stayInWorld();
     this.state = nextState(this.state, {
@@ -127,10 +164,17 @@ export class CharacterMovement {
       climber.climbOn(limb, centre, this.velocity, this.attitude);
     } else {
       this.canClimb = false;
-      if (!climber.catchInAir(centre, this.velocity, this.attitude, intent.x, intent.z)) return;
+      // A helped jump is going past the trunks to its branch.
+      if (this.aimed || !climber.catchInAir(centre, this.velocity, this.attitude, intent.x, intent.z)) return;
     }
+    this.holdTree();
+  }
+
+  /** Clears everything that only means something off a tree. */
+  private holdTree(): void {
     this.grounded = false;
     this.canClimb = false;
+    this.aimed = false;
     this.crouchTime = -1;
     this.sinceJumpPressed = 1;
     this.sinceGrounded = 1;
@@ -146,17 +190,84 @@ export class CharacterMovement {
     this.attitude.copy(climber.attitude);
     this.position.copy(climber.centre).addScaledVector(UP, -bodyHeight);
     this.velocity.copy(climber.velocity);
+    if (exit === 'branch') {
+      this.state = 'pullUp';
+      this.placeRoot();
+      return;
+    }
     if (exit) this.leaveTree(exit);
     this.placeRoot();
     if (exit) return;
     // The camera reads this as the way to look: into the bark.
     this.yaw = Math.atan2(-climber.normal.x, -climber.normal.z);
     if (climber.phase === 'windUp') this.state = 'crouch';
+    else if (climber.move) this.state = MOVE_STATE[climber.move.kind];
     else if (climber.phase !== 'hold') this.state = climber.phase === 'grab' ? 'grab' : 'dismount';
+    else if (climber.headFirst && climber.forwardSpeed > 0) this.state = 'descend';
     else this.state = climber.forwardSpeed === 0 && climber.leftSpeed === 0 ? 'cling' : 'climb';
   }
 
+  private stepBranch(intent: MoveIntent, dt: number): void {
+    const { branch } = this;
+    const facing = this.yaw;
+    const exit = branch.step(intent, dt);
+    this.attitude.copy(branch.attitude);
+    this.position.copy(branch.centre).addScaledVector(UP, -bodyHeight);
+    this.velocity.copy(branch.velocity);
+    // Upright on the trunk there is no level direction to face, so that part eases in.
+    this.yaw = branch.move?.kind === 'pullUp' || branch.move?.kind === 'stepDown' || branch.move?.kind === 'settle'
+      ? wrap(facing + angleBetween(facing, branch.yaw) * MathUtils.smoothstep(branch.progress, 0, 1) * 0.3)
+      : branch.yaw;
+    this.yawRate = approach(this.yawRate, angleBetween(facing, this.yaw) / dt, 60 * dt);
+    if (exit) this.leaveBranch(exit, intent);
+    this.placeRoot();
+    if (exit) return;
+    if (branch.phase === 'windUp') this.state = 'crouch';
+    else if (branch.move) this.state = MOVE_STATE[branch.move.kind];
+    else if (branch.crouched) this.state = branch.forwardSpeed > 0 ? 'crawl' : 'lurk';
+    else if (branch.forwardSpeed === 0) this.state = 'perch';
+    else this.state = branch.narrow > 0.5 ? 'balance' : branch.forwardSpeed > 2 ? 'sprint' : branch.forwardSpeed > 0.68 ? 'jog' : 'walk';
+  }
+
+  private leaveBranch(exit: BranchExit, intent: MoveIntent): void {
+    const { branch, climber } = this;
+    if (exit === 'trunk' && branch.junction) {
+      climber.climbFrom(branch.junction.trunk, branch.centre, branch.velocity, branch.attitude, branchConfig.toTrunk.rise);
+      this.yawRate = 0;
+      this.state = 'grab';
+      return;
+    }
+    this.offBranch = true;
+    this.leftAttitude.copy(this.attitude);
+    this.righting = 0;
+    this.airTime = 0;
+    this.sinceJumpPressed = 1;
+    this.jumpCut = false;
+    this.leaping = this.fullLeap = exit === 'leap';
+    if (exit === 'drop') {
+      this.rightingTime = climbingConfig.drop.turn;
+      this.state = 'fall';
+      return;
+    }
+    const { jump } = branchConfig;
+    this.rightingTime = jump.turn;
+    this.state = 'rise';
+    const pushed = Math.hypot(intent.x, intent.z) > 0.3;
+    const yaw = pushed ? Math.atan2(intent.x, intent.z) : this.yaw;
+    const running = branch.forwardSpeed;
+    const speed = Math.max(running + jump.boost, jump.speed);
+    const helped = aimAtBranch(this.physics, this.limbs, branch.released, this.position, yaw, speed, pushed);
+    this.aimed = helped !== null;
+    if (helped) this.velocity.copy(helped);
+    else if (pushed) this.velocity.set(Math.sin(yaw) * speed, 0, Math.cos(yaw) * speed);
+    else this.velocity.set(Math.sin(yaw) * running, 0, Math.cos(yaw) * running);
+    if (helped || pushed) this.yaw = Math.atan2(this.velocity.x, this.velocity.z);
+    this.velocity.y = jump.up;
+    this.yawRate = 0;
+  }
+
   private leaveTree(exit: ClimbExit): void {
+    this.offBranch = false;
     this.yaw = this.climber.exitYaw;
     this.leftAttitude.copy(this.attitude);
     this.righting = 0;
@@ -178,16 +289,22 @@ export class CharacterMovement {
   private rightBody(dt: number): void {
     this.attitude.setFromAxisAngle(UP, this.yaw);
     if (this.righting < 1) {
+      if (this.righting === 0) this.rightingTo.copy(this.leftAttitude);
       this.righting = Math.min(this.righting + dt / this.rightingTime, 1);
       this.upright.copy(this.attitude);
-      this.attitude.slerpQuaternions(this.leftAttitude, this.upright, MathUtils.smoothstep(this.righting, 0, 1));
+      const done = MathUtils.smoothstep(this.righting, 0, 1);
+      if (this.offBranch && this.rightingTo.dot(this.upright) < 0) negate(this.upright);
+      this.rightingTo.copy(this.upright);
+      const along = this.leftAttitude.dot(this.upright);
+      if (along >= 0 || !this.offBranch) this.attitude.slerpQuaternions(this.leftAttitude, this.upright, done);
+      else slerpLongWay(this.attitude, this.leftAttitude, this.upright, along, done);
     }
     this.placeRoot();
   }
 
   private placeRoot(): void {
     this.root.copy(this.position);
-    if (this.righting >= 1 && !this.climber.active) return;
+    if (this.righting >= 1 && !this.onTree) return;
     this.root.addScaledVector(UP, bodyHeight).sub(this.centre.copy(UP).applyQuaternion(this.attitude).multiplyScalar(bodyHeight));
   }
 
@@ -238,6 +355,12 @@ export class CharacterMovement {
   private steerInAir(intent: MoveIntent, dt: number): void {
     const push = Math.min(Math.hypot(intent.x, intent.z), 1);
     let wantedRate = 0;
+    if (this.aimed) {
+      const off = angleBetween(Math.atan2(this.velocity.x, this.velocity.z), Math.atan2(intent.x, intent.z));
+      // Holding on towards the branch keeps the aim. Steering well away from it takes over.
+      if (push < 0.3 || Math.abs(off) < 0.8) return;
+      this.aimed = false;
+    }
     if (push > 0.01) {
       const before = this.horizontalSpeed;
       this.velocity.x += intent.x * config.air.acceleration * dt;
@@ -331,7 +454,7 @@ export class CharacterMovement {
   private move(dt: number): void {
     const slices = Math.max(1, Math.ceil((this.velocity.length() * dt) / 0.06));
     const slice = dt / slices;
-    for (let i = 0; i < slices; i++) {
+    for (let i = 0; i < slices && !this.branch.active; i++) {
       if (this.grounded) this.slideAlongGround(slice);
       else this.fly(slice);
     }
@@ -362,10 +485,23 @@ export class CharacterMovement {
 
   private fly(dt: number): void {
     this.position.addScaledVector(this.velocity, dt);
+    if (this.landOnBranch()) return;
     this.body.resolve(this.position, this.velocity, this.yaw, 0, false, MathUtils.smoothstep(this.righting, 0, 1));
     if (this.velocity.y > 0) return;
     const ground = this.sensor.read(this.position, 0.01);
     if (ground?.walkable && this.position.y <= ground.height + 0.01) this.touchDown(ground);
+  }
+
+  private landOnBranch(): boolean {
+    this.centre.copy(this.position).addScaledVector(UP, bodyHeight);
+    if (!this.branch.land({ centre: this.centre, attitude: this.attitude }, this.velocity)) return false;
+    this.landingImpact = -this.velocity.y;
+    this.landings++;
+    this.sinceLanding = 0;
+    this.righting = 1;
+    this.leaping = false;
+    this.holdTree();
+    return true;
   }
 
   private touchDown(ground: GroundReading): void {

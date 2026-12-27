@@ -2,7 +2,8 @@
 
 ## Status
 Creature rig and Stage 2 (movement): built and deployed, feel approved on the phone.
-Stage 3 (climbing) is split in three. Part 3A, trunks, is built, deployed and approved. Next is 3B.
+Stage 3 (climbing) is split in three. Part 3A, trunks, is approved. Part 3B, on branches, is
+built and waiting for approval on the phone.
 
 ## Done
 - M1 foundation: Vite, strict TypeScript, three.js, GitHub Pages deploy.
@@ -21,8 +22,21 @@ Stage 3 (climbing) is split in three. Part 3A, trunks, is built, deployed and ap
 - Climbing 3A: grab a trunk by jumping at it or with the Climb button, climb up, down,
   diagonally and around, scramble, rest, leap off, drop, step off at the bottom.
   Seven clips, paws locked to the bark, and a grove of three linked trees near the start.
+- Climbing 3B: steer from a trunk onto a branch with a pull-up, walk, run, balance, crouch,
+  crawl, turn round, go back to the trunk, jump to other branches with slight aim help,
+  land, drop off. Head-first descent on trunks. Seven more clips. The tail bends round bark.
 
 ## Decisions
+- On a branch the creature is always on top, facing out or in, and never tips off by walking.
+  It leaves by jumping, dropping or climbing back onto the trunk.
+- Holding down on a trunk for about 0.4 s turns it head-first. A shorter pull still backs down.
+  This is the only deliberate change to 3A.
+- Pull-ups, turns and landings are planned moves: the whole path is known at the start, so
+  it can be checked for obstacles and the paws can step ahead to where they will be needed.
+- Aim help only picks a branch already faced, within 0.3 rad, and only if the flight is clear.
+- `check:movement` replays recorded 3A play and fails if any of 1785 moments differ.
+  Old clips and mesh are byte-identical (`scripts/compare-clips.mjs`). Branch film jobs
+  are in `scripts/film-branch-jobs.json`.
 - A climber's place is a distance along a limb and a direction out from it, so it can't
   slip through or drift off. Trunks and branches share this, ready for 3B and 3C.
 - Trees are data in `src/world/grove.ts`. Bark mesh, collision and climbing are all built
@@ -48,15 +62,16 @@ Stage 3 (climbing) is split in three. Part 3A, trunks, is built, deployed and ap
 - No phone measurements yet: fps, worst frame time, heat, control feel.
 - First download is about 3 MB, mostly Rapier's embedded engine.
 - Frame rate is uncapped. Decide on a cap after the phone test.
-- The tail can pass through a branch while climbing past one.
+- A leap off a trunk that is steered more than half a turn in the air can flip over in one
+  frame. It was already in 3A, so it is left alone until approved. Jumps off branches are fixed.
+- The tail can still brush up to 5 cm into bark when climbing down onto a branch.
 - Only the three grove trees can be climbed. Collision on the others does not match
   their tapered trunks.
-- Branches are solid, but proper movement along them is 3B.
+- Hanging under branches is 3C. Climbing straight up still stops beneath one.
 - Tree crowns have no collision, so the camera can pass through leaves.
 
 ## Next
 1. Phone numbers still needed: fps, worst frame time and heat after 10 minutes.
-2. 3B, on branches: trunk to branch, walk, run, balance, crouch, crawl, turn, head-first
-   descent, jumps between branches with slight aim help.
+2. Approve 3B on the phone, and decide whether to fix the trunk leap flip.
 3. 3C, under branches: hang, move upside down, pull up, drop to a lower branch.
 4. Gliding. Later: a faster gallop, perhaps 15 to 25 m/s, which needs a bigger world.

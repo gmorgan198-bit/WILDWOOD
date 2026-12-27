@@ -5,6 +5,10 @@ export const climbingConfig = {
     climb: { up: 0.55, side: 0.42, down: 0.45 },
     scramble: { up: 1.65, side: 0.7, down: 0.9 },
   },
+  /** Head-first. Slower than climbing up, as real descents are. */
+  descend: { climb: 0.48, scramble: 1.25 },
+  /** Holding the stick down this long, this high up, turns head-first. A short pull backs down. */
+  flip: { hold: 0.4, push: 0.5, minHeight: 0.95, seconds: 0.85, back: 0.3 },
   accelerate: { rate: 5, max: 5 },
   /** Claws hold at once, so stopping is quicker than starting. */
   stop: { rate: 11, max: 9 },
@@ -48,5 +52,5 @@ export const climbingConfig = {
   },
   drop: { out: 0.9, turn: 0.3 },
   /** Backing down this close to the ground steps off. */
-  stepOff: { height: 0.36, seconds: 0.5, distance: 0.5 },
+  stepOff: { height: 0.36, seconds: 0.5, distance: 0.5, headFirst: { height: 0.52, seconds: 0.55, distance: 0.5 } },
 } as const;
