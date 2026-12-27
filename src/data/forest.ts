@@ -41,8 +41,10 @@ export const qualityLevels: Record<Quality, {
   /** Share of the small plants drawn, and how far off they and near trees are drawn in full. */
   plants: number; plantReach: number; detail: number;
   shafts: boolean;
+  /** Share of the falling leaves, pollen and dust. */
+  drift: number;
 }> = {
-  low: { pixelRatio: 1, plants: 0.5, plantReach: 18, detail: 0.65, shafts: false },
-  medium: { pixelRatio: 1.5, plants: 0.8, plantReach: 26, detail: 1, shafts: true },
-  high: { pixelRatio: 2, plants: 1, plantReach: 36, detail: 1.35, shafts: true },
+  low: { pixelRatio: 1, plants: 0.5, plantReach: 18, detail: 0.65, shafts: false, drift: 0.35 },
+  medium: { pixelRatio: 1.5, plants: 0.8, plantReach: 26, detail: 1, shafts: true, drift: 0.7 },
+  high: { pixelRatio: 2, plants: 1, plantReach: 36, detail: 1.35, shafts: true, drift: 1 },
 };

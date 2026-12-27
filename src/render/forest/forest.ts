@@ -12,6 +12,7 @@ import type { Limb } from '../../world/limb';
 import { nearRiver } from '../../world/river';
 import { SLIM } from '../../world/slim';
 import { createShafts, createSky } from './atmosphere';
+import { Drift } from './drift';
 import { createBarkPictures, createLeafPicture, createLitterPicture } from './pictures';
 import { type Planted, Scatter } from './scatter';
 import * as shapes from './shapes';
@@ -31,6 +32,7 @@ export class Forest {
   private readonly shared: WoodUniforms;
   private readonly layers: Layer[] = [];
   private readonly shafts: Mesh;
+  private readonly drift: Drift;
   private readonly leaves = createLeafPicture();
   private readonly bark = createBarkPictures();
   private readonly frustum = new Frustum();
@@ -46,12 +48,13 @@ export class Forest {
     this.wood = this.barkOf(0xb9a892, 0.5);
     this.ground = this.teach(new MeshStandardMaterial({ map: createLitterPicture(), roughness: 1 }), { kind: 'ground' });
     this.shafts = createShafts(this.shared);
+    this.drift = new Drift(this.shared);
     this.addGiants();
     this.addSlim();
     this.addClimbing(limbs);
     this.addStill();
     this.addUndergrowth();
-    this.node.add(createSky(this.shared), this.shafts);
+    this.node.add(createSky(this.shared), this.shafts, this.drift.node);
     scene.add(this.node);
   }
 
@@ -226,11 +229,17 @@ export class Forest {
     this.level = qualityLevels[quality];
     this.shared.uReach.value = this.level.plantReach;
     this.shafts.visible = this.level.shafts;
+    this.drift.setShare(this.level.drift);
+  }
+
+  /** @param height of the picture in pixels. */
+  resize(height: number): void {
+    this.drift.resize(height);
   }
 
   /** Shows all the trees round a place, for a picture taken in every direction. */
   surround(eye: Vector3): void {
-    this.shafts.visible = false;
+    this.shafts.visible = this.drift.node.visible = false;
     for (const { scatter, far, thin } of this.layers) scatter.update(eye, null, 0, thin ? 0 : far > 60 ? 60 : 0);
   }
 
@@ -238,6 +247,7 @@ export class Forest {
     this.shared.uWind.value += seconds;
     this.shared.uBody.value.copy(body);
     this.shafts.visible = this.level.shafts && !under;
+    this.drift.node.visible = !under;
     camera.updateMatrixWorld();
     this.frustum.setFromProjectionMatrix(this.view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     const { plants, plantReach, detail } = this.level;

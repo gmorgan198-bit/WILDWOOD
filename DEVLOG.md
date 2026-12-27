@@ -10,8 +10,8 @@ Controls overhaul and tail-driven swimming are live (27 Dec 12:31), waiting for 
 Stage 6 (forest) is in three parts. 6A, the look and the forest floor, is live (27 Dec 13:18) and runs smoothly on
 the phone on High. 6B, the canopy and linked routes, is live (27 Dec 14:28) and also runs
 smoothly there on High. 6C has begun: climbing every tree, and the fix for the flip in a trunk leap, are live
-(27 Dec 18:00) and waiting for phone feedback. Wildlife is built and checked here, not merged. Particles come next,
-then day and night.
+(27 Dec 18:00). Wildlife is live (27 Dec 18:19) and runs smoothly on the phone, no issues reported. Falling leaves,
+pollen, dust and fireflies are built and checked here, not merged. Day and night come next.
 
 ## Done
 - M1 foundation: Vite, strict TypeScript, three.js, GitHub Pages deploy.
@@ -55,7 +55,13 @@ then day and night.
   the trees. Birds fly off and squirrels run up the far side of their tree when the creature comes near, sooner if it runs.
 - Fixed from 3B: landing on a branch while facing the trunk could slide the creature metres along it.
 
+- Stage 6C, air: falling leaves that swing down, lie a while and go, pollen and dust that show only in sunlight, and
+  faint fireflies in the shade.
+
 ## Decisions
+- What drifts in the air is `src/render/forest/drift.ts`, numbers in `src/data/drift.ts`. Each one's place follows from
+  the time alone, worked out on the graphics chip, so it is two draws and no work for the processor. Leaves fall
+  through branches and rocks, and land only on ground and water.
 - Wildlife is `src/wildlife/` (what they do), `src/render/wildlife/` (shapes made in code, one draw per kind, bent in
   the shader) and `src/data/wildlife.ts` (numbers). It is only for show: nothing in the game depends on it. A small
   number live round the creature, and those left behind move in ahead of it, so the whole wood seems full.
@@ -135,8 +141,9 @@ then day and night.
 
 ## Known issues
 - 6A was reported smooth on the phone on High, without figures. Heat after 10 minutes is not recorded.
-- 6B was reported smooth on the phone on High, without figures. With wildlife, High here is up to 89 draw calls and about
-  470k triangles, so there is still little room under the 500k target.
+- 6B was reported smooth on the phone on High, without figures. With wildlife, High here is up to 91 draw calls and about
+  485k triangles. The 500k target was a careful first guess and the phone has room to spare: raise it once there are
+  figures from the phone's own overlay.
 - Rocks, the cliff by the waterfall and the boughs of forest trees can't be climbed. Great trees past the 60 m edge
   are only to look at. Small roots are not solid.
 - Rare snap of about 33 degrees in one frame climbing at one treetop (11.4 m). It was already live, and
@@ -151,8 +158,8 @@ then day and night.
 - Hanging under branches is 3C. Climbing straight up still stops beneath one.
 
 ## Next
-1. Approve the wildlife and test it on the phone, with climbing every tree. Then falling leaves, pollen, dust and
-   fireflies. Climbing rocks and the waterfall cliff is offered as its own step.
+1. Approve the falling leaves, pollen, dust and fireflies. Read fps and frame time off the phone after 10 minutes, then
+   agree a new triangle budget. Then day and night. Climbing rocks and the waterfall cliff is offered as its own step.
 2. Approve the Stage 4 changes on the phone.
 3. 3C, under branches: hang, move upside down, pull up, drop to a lower branch.
 4. Later: a faster gallop, perhaps 15 to 25 m/s, which needs a bigger world.
