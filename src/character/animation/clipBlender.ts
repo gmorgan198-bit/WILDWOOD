@@ -5,7 +5,8 @@ import type { CreatureRig } from './creatureRig';
 
 const NAMES = ['idle', 'walk', 'jog', 'sprint', 'charge', 'launch', 'bound', 'leap', 'fall', 'land',
   'cling', 'climb', 'climbDown', 'climbLeft', 'climbRight', 'scramble', 'grab',
-  'poise', 'balance', 'lurk', 'crawl', 'descend', 'pivot', 'pullUp'] as const;
+  'poise', 'balance', 'lurk', 'crawl', 'descend', 'pivot', 'pullUp',
+  'glide', 'dive', 'flare', 'swing'] as const;
 type ClipName = (typeof NAMES)[number];
 type Weights = Record<ClipName, number>;
 const GAITS = ['walk', 'jog', 'sprint', 'charge'] as const;
@@ -36,6 +37,8 @@ export class ClipBlender {
   private landingsSeen = 0;
   private flight = 0;
   private sinceTree = 9;
+  /** 0 legs tucked behind, 1 thrown forward. */
+  private kick = 0.5;
 
   constructor(private readonly rig: CreatureRig) {
     this.mixer = new AnimationMixer(rig.model);
@@ -71,7 +74,11 @@ export class ClipBlender {
 
   private chooseWeights(view: CharacterView, seconds: number): Weights {
     const wanted = zero();
-    if (view.climb.phase === 'move') {
+    if (view.swing.vine) {
+      wanted.swing = 1;
+    } else if (view.glide.active) {
+      this.chooseGlide(wanted, view);
+    } else if (view.climb.phase === 'move') {
       this.chooseMove(wanted, view);
     } else if (view.climb.onBranch && view.climb.phase === 'hold') {
       this.chooseBranch(wanted, view);
@@ -96,6 +103,12 @@ export class ClipBlender {
       }
     }
     return wanted;
+  }
+
+  private chooseGlide(wanted: Weights, { glide }: CharacterView): void {
+    wanted.flare = Math.max(glide.landing, 0.45 * MathUtils.smoothstep(glide.attack, 0.6, 0.9));
+    wanted.dive = (1 - wanted.flare) * glide.dive;
+    wanted.glide = 1 - wanted.flare - wanted.dive;
   }
 
   /** Planned moves. Each fades into the pose it ends in before it is over. */
@@ -220,13 +233,13 @@ export class ClipBlender {
   }
 
   private easeWeights(wanted: Weights, view: CharacterView, seconds: number): void {
-    const { ground, launch, air } = config.blendRate;
+    const { ground, launch, air, glide } = config.blendRate;
     const touchingDown = this.landClock < 0.15;
     // From the last grip until well clear of the tree, poses change gently.
     this.sinceTree = view.climb.phase === 'off' ? this.sinceTree + seconds : 0;
     const leaving = this.sinceTree < config.climb.leaveSeconds && !view.grounded;
     const onBranch = view.climb.onBranch && view.climb.phase !== 'windUp';
-    const rate = onBranch ? config.branch.blendRate : leaving ? config.climb.blendRate : view.state === 'crouch' ? launch : view.grounded && !touchingDown ? ground : air;
+    const rate = view.glide.active || view.swing.vine ? glide : onBranch ? config.branch.blendRate : leaving ? config.climb.blendRate : view.state === 'crouch' ? launch : view.grounded && !touchingDown ? ground : air;
     let total = 0;
     for (const name of NAMES) {
       this.weights[name] = MathUtils.damp(this.weights[name], wanted[name], rate, seconds);
@@ -254,7 +267,7 @@ export class ClipBlender {
     this.setTime('crawl', this.stride);
     for (const climb of CLIMBS) this.setTime(climb, this.climbStride);
     if (view.climb.phase === 'grab') this.setTime('grab', Math.min(view.climb.progress, 0.999));
-    for (const name of ['idle', 'fall', 'cling', 'poise', 'lurk'] as const) {
+    for (const name of ['idle', 'fall', 'cling', 'poise', 'lurk', 'glide', 'dive', 'flare'] as const) {
       this.setTime(name, (this.clock / this.actions[name].getClip().duration) % 1);
     }
     if (view.state === 'crouch') {
@@ -272,6 +285,10 @@ export class ClipBlender {
     } else {
       this.flight = 0;
     }
+    // The legs lead a forward swing and trail a backward one.
+    const kick = view.swing.vine ? 0.5 + 0.5 * Math.tanh(view.swing.forward / config.swing.kickSpeed) : 0.5;
+    this.kick = MathUtils.damp(this.kick, kick, config.swing.kickRate, seconds);
+    this.setTime('swing', Math.min(this.kick, 0.999));
     const { move, progress } = view.climb;
     if (move?.kind === 'turn') this.setTime('pivot', Math.min(progress, 0.999));
     if (move?.kind === 'pullUp' || move?.kind === 'stepDown') this.setTime('pullUp', Math.min(progress, 0.999));

@@ -58,6 +58,20 @@ on branches were found:
 Judgement, not measured, on branches: the speeds and thicknesses, the pull-up, turning
 round, crouch and crawl poses, tail use, landing footfalls and the aim help.
 
+Measured in gliding and swinging mammals, according to PubMed:
+- Flying squirrels hold a steep body angle, 35 to 54 degrees to the air
+  ([Bishop 2006](https://doi.org/10.1242/jeb.02062)), and never settle into a steady glide
+  ([Bahlman 2013](https://doi.org/10.1098/rsif.2012.0794)).
+- They turn by banking and by using left and right limbs differently
+  ([Bishop 2008](https://doi.org/10.1002/jez.447)).
+- Colugos tip up to brake before landing, which softens it
+  ([Byrnes 2008](https://doi.org/10.1098/rspb.2007.1684)).
+- Swinging gibbons lose energy mostly at the catch, and cut that by changing how far the body
+  hangs from the hand ([Usherwood 2003](https://doi.org/10.1242/jeb.00306)).
+
+Judgement, not measured, in the air: speeds and how flat it glides (flatter than a squirrel's
+short glides, so gaps can be crossed), the tail as a rudder, the vine grip and leg kick, landing help.
+
 Judgement, not measured: walk and trot cadence, flight poses, landing timing. In
 climbing: speeds and rhythm, the bounding scramble, how a trunk is caught, the twist
 off it, the tail, and which paw follows which.
@@ -68,19 +82,21 @@ off it, the tail, and which paw follows which.
 - Rebuilt from the skeleton every frame (`src/character/animation/membrane.ts`),
   not skinned. It stays attached in any pose, pleats when folded, billows with
   airflow and fills more on the outside of a turn.
-- `spread` runs from 0 folded to 1 full. Leaps use part of it; gliding will use 1.
+- `spread` runs from 0 folded to 1 full. Leaps use part of it, gliding all.
+- In a glide the sheet hollows upwards with the lift it carries, deeper when braking, uneven in a
+  turn, and its edge flutters with speed.
 
 ## Rig
 40 bones, all resting unrotated so X is pitch, Y yaw and Z roll. The final model
 must keep these bone names and rest positions.
 Layers run in order: clips, spine and head and tail and ears and blink, body
-tilt, foot placement or bark grip, tail kept off bark, membranes. Gameplay never reads the animation.
+tilt, foot placement or bark grip, vine grip, tail kept off bark, membranes. Gameplay never reads the animation.
 
 ## Budget
 Final model: 35k triangles close up, with 15k and 5k LODs, 4 materials or fewer,
 2K textures as KTX2. Fur: textured fur cards at ruff, tail and elbows, plus a
 few shell layers on the high setting only, subject to phone measurements.
-The stand-in has about 32k triangles, one 1K texture, and is 1.6 MB with 24 clips.
+The stand-in has about 32k triangles, one 1K texture, and is 1.8 MB with 28 clips.
 
 ## Missing for the final model
 | Asset | Needed for | Source |
@@ -90,7 +106,7 @@ The stand-in has about 32k triangles, one 1K texture, and is 1.6 MB with 24 clip
 | Fur cards | Ruff, tail, elbows, crest | Artist |
 | Facial shapes: blink, brow, snarl, cheek | Expression | Artist |
 | Refined skin weights and corrective shapes | Shoulders and hips at full stretch | Artist |
-| Clips: glide, hanging, swim, groom | Their own stages | Scripted, then artist polish |
+| Clips: hanging, swim, groom | Their own stages | Scripted, then artist polish |
 | Polish of idle, walk, jog, sprint, charge, launch, bound, leap, fall, land | Personality | Artist |
 
 ## Stand-in limits

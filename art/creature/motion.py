@@ -73,7 +73,7 @@ class Rig:
         parent = self.s.names[self.s.parents[self.s.index[name]]]
         self.local[self.s.index[name]] = self.world(parent)[0].T @ world_rotation
 
-    def two_bone(self, upper, lower, end, target, forward, outward):
+    def two_bone(self, upper, lower, end, target, forward, outward, pole=None):
         """Places `end` at target. The joint bends forward (+1, knee) or back (-1, elbow).
 
         The bend plane turns with the limb, so it stays stable at any angle.
@@ -89,7 +89,8 @@ class Rig:
             reach[1] = min(reach[1], -np.sqrt(fold**2 - flat**2))
         d = np.clip(np.linalg.norm(reach), abs(la - lb) + 1e-3, (la + lb) * 0.975)
         ahead = unit(reach)
-        pole = np.cross(ahead, v(1, 0, 0)) * forward + v(outward, 0, 0)
+        # With the limb straight out to the side that is no guide, so clips give their own.
+        pole = np.cross(ahead, v(1, 0, 0)) * forward + v(outward, 0, 0) if pole is None else pole
         side = unit(pole - ahead * (pole @ ahead))
         x = (la**2 - lb**2 + d**2) / (2 * d)
         joint = start + ahead * x + side * np.sqrt(max(la**2 - x**2, 0))
@@ -99,23 +100,23 @@ class Rig:
         self.aim(lower, basis(tip - joint, side) @ basis(c0 - b0, bend0).T)
 
     # Paw targets are given for the pads, relative to their rest position.
-    def fore(self, s, offset, pitch=0, curl=0, splay=0, reach=None):
+    def fore(self, s, offset, pitch=0, curl=0, splay=0, reach=None, pole=None):
         n = NAME[s]
         swing = offset[2] if reach is None else reach
         self.move(f"scapula{n}", 0, -0.05 * abs(swing) + 0.10 * offset[1], 0.20 * swing)
         turn = euler(pitch=pitch, roll=splay)
         pad = self.s.at(f"fingers{n}") + offset
         wrist = pad - turn @ (self.s.at(f"fingers{n}") - self.s.at(f"hand{n}"))
-        self.two_bone(f"upperArm{n}", f"foreArm{n}", f"hand{n}", wrist, -1, s * 0.25)
+        self.two_bone(f"upperArm{n}", f"foreArm{n}", f"hand{n}", wrist, -1, s * 0.25, pole)
         self.aim(f"hand{n}", turn)
         self.aim(f"fingers{n}", euler(pitch=curl, roll=splay))
 
-    def hind(self, s, offset, pitch=0, curl=0, splay=0):
+    def hind(self, s, offset, pitch=0, curl=0, splay=0, pole=None):
         n = NAME[s]
         turn = euler(pitch=pitch, roll=splay)
         pad = self.s.at(f"toes{n}") + offset
         ankle = pad - turn @ (self.s.at(f"toes{n}") - self.s.at(f"foot{n}"))
-        self.two_bone(f"thigh{n}", f"shin{n}", f"foot{n}", ankle, 1, s * 0.35)
+        self.two_bone(f"thigh{n}", f"shin{n}", f"foot{n}", ankle, 1, s * 0.35, pole)
         self.aim(f"foot{n}", turn)
         self.aim(f"toes{n}", euler(pitch=curl, roll=splay))
 
@@ -631,6 +632,78 @@ def pull_up(rig, t):
         rig.turn(f"ear{n}", pitch=ears)
 
 
+# ---------------------------------------------------------------- in the air
+# Measured in flying squirrels: limbs held out square to the body, the membranes meeting
+# the air at a steep angle, limbs always making small corrections, and the body pitching up
+# with all four paws reaching forward to brake before landing.
+def spread(rig, s, fore, hind, droop=0.0, paw=0.0):
+    """Limbs out to the sides. Offsets are from a flat, fully stretched wing."""
+    side = v(s, 1, 1)
+    rig.fore(s, v(0.205, 0.235, 0.075) * side + fore * side, -10 + paw, -6, splay=s * (62 - droop), reach=0.03, pole=v(0, 0.35, -1))
+    rig.hind(s, v(0.220, 0.250, -0.115) * side + hind * side, 44 + paw, 22, splay=s * (64 - droop), pole=v(0, 0.35, 1))
+
+
+def glide(rig, t):
+    """Stretched flat on the air, with small restless corrections."""
+    a = TAU * t
+    rig.turn("hips", pitch=1.5 * np.sin(a))
+    rig.spine(-7 + 1.5 * np.sin(a + 0.6), roll=1.2 * np.sin(2 * a))
+    rig.look(pitch=6 + np.sin(a), neck=-4 + np.sin(a + 0.5))
+    for s in SIDES:
+        spread(rig, s, v(0, 0.010 * np.sin(2 * a + s), 0.006 * np.sin(a + s)), v(0, 0.008 * np.sin(2 * a - s), 0.005 * np.sin(a - s)), droop=3 * np.sin(2 * a + s))
+    rig.tail(-4, 0.4, sway=2, phase=a, wave=2)
+    for n in NAME.values():
+        rig.turn(f"ear{n}", pitch=-24)
+
+
+def dive(rig, t):
+    """Limbs drawn half in, back long, nose first."""
+    a = TAU * t
+    rig.spine(-3)
+    rig.look(pitch=3, neck=-2)
+    for s in SIDES:
+        tremble = 0.004 * np.sin(3 * a + s)
+        spread(rig, s, v(-0.090, 0.005 + tremble, -0.085), v(-0.130, 0.005 - tremble, -0.050), droop=20, paw=20)
+    rig.tail(-3, 0, wave=1.5, phase=a)
+    for n in NAME.values():
+        rig.turn(f"ear{n}", pitch=-36)
+
+
+def flare(rig, t):
+    """Braking: chest up, belly cupped, all four paws thrown forward to land on."""
+    a = TAU * t
+    rig.turn("hips", pitch=5)
+    rig.spine(14 + np.sin(a))
+    rig.look(pitch=12, neck=8)
+    for s in SIDES:
+        shake = 0.005 * np.sin(2 * a + s)
+        spread(rig, s, v(-0.050, -0.085 + shake, 0.055), v(-0.075, -0.145 - shake, 0.105), droop=26, paw=-16)
+    rig.tail(8, 2.0, wave=2, phase=a)
+    for n in NAME.values():
+        rig.turn(f"ear{n}", pitch=-12)
+
+
+def swing(rig, t):
+    """Hanging from a vine by the forepaws, Z running up it. Not a loop: 0 has the legs
+    tucked up behind on the way back, 1 has them thrown through on the way forward."""
+    k = [0, 0.5, 1]
+    y, pitch, spine, neck, look = curve(t, k, [0.010, 0, -0.012], [6, -2, -14], [-14, -2, 20], [-6, -4, 4], [-14, -10, 2])
+    rig.move("hips", 0, y, 0)
+    rig.turn("hips", pitch=pitch)
+    rig.spine(spine)
+    rig.look(pitch=look, neck=neck)
+    hy, hz, hp, hc, wide = curve(t, k, [0.150, 0.090, -0.020], [-0.130, -0.190, 0.020], [70, 64, 10], [50, 34, 4], [0.012, 0.004, 0.026])
+    for s in SIDES:
+        # One above the other, as if caught mid-climb.
+        rig.fore(s, v(-s * 0.045, 0.130, 0.255 + s * 0.045), -70, 30, reach=0.16)
+        rig.hind(s, v(s * wide, hy + s * 0.010, hz + s * 0.022), hp, hc)
+    base, curl = curve(t, k, [12, 2, -12], [1.5, 0, -1.5])
+    rig.tail(base, curl)
+    ears, = curve(t, k, [-8, -10, -24])
+    for n in NAME.values():
+        rig.turn(f"ear{n}", pitch=ears)
+
+
 # name: (pose function, frames, loops)
 CLIPS = {
     "idle": (idle, 120, True),
@@ -658,6 +731,10 @@ CLIPS = {
     "descend": (descend, BRANCH["descend"]["frames"], True),
     "pivot": (pivot, 22, False),
     "pullUp": (pull_up, 24, False),
+    "glide": (glide, 90, True),
+    "dive": (dive, 30, True),
+    "flare": (flare, 30, True),
+    "swing": (swing, 24, False),
 }
 
 

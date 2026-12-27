@@ -27,6 +27,7 @@ export class SecondaryMotion {
   private blinkClock = 1;
   private readonly earFlick = [new Spring(260, 18), new Spring(260, 18)];
   private untilFlick = 3;
+  private lean = 0;
 
   constructor(private readonly rig: CreatureRig) {
     const { stiffness, damping } = config.tail;
@@ -40,11 +41,23 @@ export class SecondaryMotion {
 
   /** @param bodyPitch current tilt of the whole body, which the head partly cancels. */
   update(view: CharacterView, bodyPitch: number, seconds: number): void {
+    this.warp(view, seconds);
     this.bendSpine(view, seconds);
     this.moveHead(view, bodyPitch, seconds);
     this.moveTail(view, seconds);
     this.moveEars(seconds);
     this.blink(seconds);
+  }
+
+  /** The limb inside a turn drops and the outer one lifts, which warps the membranes. */
+  private warp(view: CharacterView, seconds: number): void {
+    const { glide } = view;
+    this.lean = MathUtils.damp(this.lean, glide.active ? glide.bank * config.glide.warp * (1 - glide.landing) : 0, 12, seconds);
+    if (Math.abs(this.lean) < 0.001) return;
+    for (const side of ['L', 'R']) {
+      add(this.rig.bone(`upperArm${side}`), 0, 0, this.lean);
+      add(this.rig.bone(`thigh${side}`), 0, 0, this.lean * 0.7);
+    }
   }
 
   private bendSpine(view: CharacterView, seconds: number): void {
@@ -73,15 +86,19 @@ export class SecondaryMotion {
 
   /** Swings out of turns and streams against vertical motion, as a counterweight. */
   private moveTail(view: CharacterView, seconds: number): void {
-    const swing = -view.yawRate * config.tail.swing * MathUtils.lerp(0.6, 1, Math.min(view.speed / 4, 1));
-    const lift = MathUtils.clamp(-view.verticalSpeed * config.tail.lift, -0.2, 0.2);
+    const { glide } = view;
+    const { tailSide, tailLift, fork } = config.glide;
+    // In a glide it is a rudder instead: over to the inside of the turn, and up to pitch up.
+    const swing = glide.active ? -glide.rudder * tailSide
+      : -view.yawRate * config.tail.swing * MathUtils.lerp(0.6, 1, Math.min(view.speed / 4, 1));
+    const lift = glide.active ? (glide.attack - 0.52) * tailLift * 4 : MathUtils.clamp(-view.verticalSpeed * config.tail.lift, -0.2, 0.2);
     for (let i = 0; i < TAIL_BONES; i++) {
       const yaw = (this.tailYaw[i] as Spring).update(swing, seconds);
       const pitch = (this.tailPitch[i] as Spring).update(lift * (0.4 + i * 0.12), seconds);
       add(this.rig.bone(`tail${i + 1}`), MathUtils.clamp(pitch, -0.3, 0.3), MathUtils.clamp(yaw, -config.tail.maxSwing, config.tail.maxSwing));
     }
     // The fork opens in the air, ready to steer.
-    const open = view.grounded || view.climb.phase !== 'off' ? 0 : 0.18;
+    const open = view.grounded || view.climb.phase !== 'off' || view.swing.vine ? 0 : MathUtils.lerp(0.18, fork, glide.active ? glide.open : 0);
     const steer = MathUtils.clamp(view.yawRate * 0.08, -0.25, 0.25);
     add(this.rig.bone('rudderL'), 0, open, steer);
     add(this.rig.bone('rudderR'), 0, -open, steer);
