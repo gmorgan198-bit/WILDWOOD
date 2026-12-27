@@ -21,6 +21,8 @@ export const glidingConfig = {
     seconds: 0.32, fold: 0.14,
     /** Opens by itself only when at least this high, this long from landing and going somewhere. */
     height: 2.1, landingIn: 0.42, push: 0.3, speed: 3,
+    /** Above water no further down than this it plunges in instead, unless opened by hand. */
+    plunge: 5,
     /** Still rising faster than this, it waits. */
     rising: 2.2,
     /** Opened with the Jump button, it only needs this much, which is still more than a jump from the ground. */

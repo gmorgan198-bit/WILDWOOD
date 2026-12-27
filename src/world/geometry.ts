@@ -1,15 +1,67 @@
-import { BufferGeometry, Float32BufferAttribute, IcosahedronGeometry, PlaneGeometry, Vector3 } from 'three';
+import { BufferGeometry, Float32BufferAttribute, IcosahedronGeometry, Vector3 } from 'three';
 import type { Limb } from './limb';
-import { GROUND_SEGMENTS, GROUND_SIZE, groundHeight } from './layout';
+import { GROUND_SEGMENTS, GROUND_SIZE, rollingHeight } from './layout';
+import { shapeGround } from './river';
+
+/** How many times finer the ground is along the river. */
+const FINE = 4;
 
 /** Geometry used for both drawing and collision. */
-export function createGroundGeometry(): PlaneGeometry {
-  const geometry = new PlaneGeometry(GROUND_SIZE, GROUND_SIZE, GROUND_SEGMENTS, GROUND_SEGMENTS);
-  geometry.rotateX(-Math.PI / 2);
-  const position = geometry.getAttribute('position');
-  for (let i = 0; i < position.count; i++) {
-    position.setY(i, groundHeight(position.getX(i), position.getZ(i)));
+export function createGroundGeometry(river = true): BufferGeometry {
+  const shape = river ? shapeGround : (_x: number, _z: number, height: number): number => height;
+  const cell = GROUND_SIZE / GROUND_SEGMENTS;
+  const half = GROUND_SIZE / 2;
+  const row = GROUND_SEGMENTS + 1;
+  const at = (i: number): number => Math.fround(i * cell - half);
+  const rolling = Float32Array.from({ length: row * row }, (_, i) => rollingHeight(at(i % row), at(Math.floor(i / row))));
+  /** The rolling ground as flat triangles, so finer ground joins it without a seam. */
+  const flat = (ix: number, iz: number, u: number, v: number): number => {
+    const corner = (x: number, z: number): number => rolling[(iz + z) * row + ix + x] ?? 0;
+    const [side, front] = [corner(1, 0), corner(0, 1)];
+    if (u + v <= 1) return corner(0, 0) + u * (side - corner(0, 0)) + v * (front - corner(0, 0));
+    return corner(1, 1) + (1 - u) * (front - corner(1, 1)) + (1 - v) * (side - corner(1, 1));
+  };
+
+  const positions: number[] = [];
+  const index: number[] = [];
+  const known = new Map<number, number>();
+  /** Points are shared, on a grid as fine as the finest part. */
+  const point = (fx: number, fz: number): number => {
+    const key = fz * (GROUND_SEGMENTS * FINE + 1) + fx;
+    let found = known.get(key);
+    if (found !== undefined) return found;
+    const ix = Math.min(Math.floor(fx / FINE), GROUND_SEGMENTS - 1);
+    const iz = Math.min(Math.floor(fz / FINE), GROUND_SEGMENTS - 1);
+    const [x, z] = [Math.fround((fx * cell) / FINE - half), Math.fround((fz * cell) / FINE - half)];
+    found = positions.length / 3;
+    positions.push(x, shape(x, z, flat(ix, iz, fx / FINE - ix, fz / FINE - iz)), z);
+    known.set(key, found);
+    return found;
+  };
+  /** Only the cells the river changes are split up. */
+  const shaped = (ix: number, iz: number): boolean => {
+    for (let k = 0; k <= FINE; k++) {
+      for (let m = 0; m <= FINE; m++) {
+        const height = flat(ix, iz, m / FINE, k / FINE);
+        if (shape(at(ix) + (m * cell) / FINE, at(iz) + (k * cell) / FINE, height) !== height) return true;
+      }
+    }
+    return false;
+  };
+  for (let iz = 0; iz < GROUND_SEGMENTS; iz++) {
+    for (let ix = 0; ix < GROUND_SEGMENTS; ix++) {
+      const size = shaped(ix, iz) ? 1 : FINE;
+      for (let fz = iz * FINE; fz < (iz + 1) * FINE; fz += size) {
+        for (let fx = ix * FINE; fx < (ix + 1) * FINE; fx += size) {
+          const [a, b, c, d] = [point(fx, fz), point(fx, fz + size), point(fx + size, fz + size), point(fx + size, fz)];
+          index.push(a, b, d, b, c, d);
+        }
+      }
+    }
   }
+  const geometry = new BufferGeometry();
+  geometry.setAttribute('position', new Float32BufferAttribute(positions, 3));
+  geometry.setIndex(index);
   geometry.computeVertexNormals();
   return geometry;
 }

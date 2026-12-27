@@ -1,7 +1,9 @@
 import { MathUtils } from 'three';
 import { CLEARINGS, createGlade, VINES } from './glade';
 import { createGrove, GROVE } from './grove';
+import { LOWER, RIVER_ROCKS } from '../data/river';
 import type { LimbData } from './limb';
+import { nearRiver, shapeGround } from './river';
 import type { VineData } from './vine';
 
 /**
@@ -13,7 +15,7 @@ export interface Rock { x: number; y: number; z: number; size: [number, number, 
 export interface Block { position: [number, number, number]; size: [number, number, number]; pitch: number }
 export interface Log { position: [number, number, number]; radius: number; length: number; yaw: number }
 
-export interface WorldLayout { trees: Tree[]; rocks: Rock[]; blocks: Block[]; logs: Log[]; limbs: LimbData[]; vines: readonly VineData[] }
+export interface WorldLayout { river: boolean; trees: Tree[]; rocks: Rock[]; riverRocks: Rock[]; blocks: Block[]; logs: Log[]; limbs: LimbData[]; vines: readonly VineData[] }
 
 export const GROUND_SIZE = 160;
 export const GROUND_SEGMENTS = 120;
@@ -23,12 +25,21 @@ export const SWING_FRAME = { x: -3.5, z: -4 } as const;
 
 const WORLD_RADIUS = 58;
 
-export function groundHeight(x: number, z: number): number {
+/** The rolling ground before the river was cut into it. */
+export function rollingHeight(x: number, z: number): number {
   const rolling = Math.sin(x * 0.16) * Math.cos(z * 0.13) * 0.9 + Math.sin((x + z) * 0.37) * 0.18;
   return rolling * MathUtils.smoothstep(Math.hypot(x, z), 2, 12);
 }
 
-export function createLayout(): WorldLayout {
+const riverGround = (x: number, z: number): number => shapeGround(x, z, rollingHeight(x, z));
+
+export function groundHeight(x: number, z: number): number {
+  return riverGround(x, z);
+}
+
+/** `river` false gives the land as it was before the river, for replaying recordings made there. */
+export function createLayout(river = true): WorldLayout {
+  const groundHeight = river ? riverGround : rollingHeight;
   const random = seededRandom(7);
   const place = (inner: number): [number, number, number] => {
     for (;;) {
@@ -68,10 +79,13 @@ export function createLayout(): WorldLayout {
   });
   // Cleared after placing, so everything outside the clearings stays where it was.
   const outside = ({ x, z }: { x: number; z: number }): boolean =>
-    [GROVE, ...CLEARINGS].every((clearing) => Math.hypot(x - clearing.x, z - clearing.z) > clearing.radius);
+    [GROVE, ...CLEARINGS].every((clearing) => Math.hypot(x - clearing.x, z - clearing.z) > clearing.radius)
+    && !(river && nearRiver(x, z, 3));
   return {
+    river,
     trees: trees.filter(outside),
     rocks: rocks.filter(outside),
+    riverRocks: (river ? RIVER_ROCKS : []).map(({ x, z, up, size, turn }): Rock => ({ x, y: LOWER + up, z, size, turn: [turn * 0.4, turn, turn * 0.3] })),
     limbs: [...createGrove(groundHeight), ...createGlade(groundHeight)],
     vines: VINES,
     blocks: [ramp(7, 15), ramp(10, 28), ramp(13, 40), ramp(16, 60), step(7, 0.1), step(9.3, 0.4), step(11.6, 0.8), step(13.9, 1.15)],

@@ -3,9 +3,11 @@ import { branchConfig } from '../data/branches';
 import { climbingConfig } from '../data/climbing';
 import { glidingConfig } from '../data/gliding';
 import { movementConfig as config } from '../data/movement';
+import { swimmingConfig } from '../data/swimming';
 import { swingingConfig } from '../data/swinging';
 import type { PhysicsWorld } from '../physics/physicsWorld';
 import { LimbIndex } from '../world/limbIndex';
+import type { River } from '../world/river';
 import type { Vine } from '../world/vine';
 import { BodyCollider } from './bodyCollider';
 import { aimAtBranch } from './branchAim';
@@ -14,6 +16,7 @@ import { Climber, type ClimbExit } from './climber';
 import { Glider } from './glider';
 import { type GroundReading, GroundSensor } from './groundSensor';
 import { type MovementState, nextState } from './movementState';
+import { Swimmer } from './swimmer';
 import { Swinger } from './swinger';
 import type { TreeMoveKind } from './treeMove';
 
@@ -66,6 +69,11 @@ export class CharacterMovement {
   readonly branch: BranchWalker;
   readonly glider: Glider;
   readonly swinger: Swinger;
+  readonly swimmer: Swimmer;
+  /** Water over the soles when standing in it, and speed downwards on last breaking the surface. */
+  wading = 0;
+  splashSpeed = 0;
+  splashes = 0;
   /** True when the Climb button would do something. */
   canClimb = false;
 
@@ -106,6 +114,7 @@ export class CharacterMovement {
   constructor(
     private readonly physics: PhysicsWorld, spawn: Vector3,
     private readonly limbs = new LimbIndex([]), private readonly vines: readonly Vine[] = [],
+    private readonly river: River | null = null,
   ) {
     this.branch = new BranchWalker(physics, limbs);
     this.climber = new Climber(physics, limbs, (junction, climber) =>
@@ -114,6 +123,7 @@ export class CharacterMovement {
     this.body = new BodyCollider(physics);
     this.glider = new Glider(physics, limbs);
     this.swinger = new Swinger(vines, this.body);
+    this.swimmer = new Swimmer(physics, this.body, river);
     this.spawn.copy(spawn);
     this.position.copy(spawn);
   }
@@ -150,15 +160,75 @@ export class CharacterMovement {
     this.branch.tick(dt);
     this.glider.tick(dt);
     this.swinger.tick(dt);
-    if (!this.onTree && !this.swinger.active) {
+    this.river?.step(dt);
+    if (!this.onTree && !this.swinger.active && !this.swimmer.active) {
       this.tryClimb(intent);
       if (!this.onTree) this.tryVine(intent, dt);
+      if (!this.onTree && !this.swinger.active) this.tryWater();
     }
     if (this.climber.active) this.stepClimb(intent, dt);
     else if (this.branch.active) this.stepBranch(intent, dt);
     else if (this.swinger.active) this.stepSwing(intent, dt);
+    else if (this.swimmer.active) this.stepSwim(intent, dt);
     else this.stepUpright(intent, dt);
     for (const vine of this.vines) vine.step(dt);
+  }
+
+  // ------------------------------------------------------------ water
+
+  /** Wades in, or starts to swim once it is deep enough to float. */
+  private tryWater(): void {
+    if (!this.river) return;
+    const { position, swimmer, centre } = this;
+    const water = swimmer.read(position.x, position.y + 0.1, position.z);
+    const deep = water ? water.surface - position.y : 0;
+    const wasDry = this.wading <= 0;
+    this.wading = Math.max(deep, 0);
+    if (!water || deep <= 0) return;
+    if (wasDry) {
+      this.splashSpeed = this.grounded ? Math.min(this.horizontalSpeed * 0.25, 1.2) : Math.max(-this.velocity.y, 0);
+      this.splashes++;
+    }
+    // In the air it goes on falling until its body is in, in case there is a bottom to land on.
+    if (deep < (this.grounded ? swimmingConfig.enter : bodyHeight)) return;
+    const floor = this.physics.floorBelow(position.x, position.y + 0.3, position.z, 1);
+    if (!this.grounded && floor !== null && water.surface - floor < swimmingConfig.enter) return;
+    centre.copy(position).addScaledVector(UP, bodyHeight);
+    swimmer.enter(centre, this.velocity, this.attitude, this.yaw);
+    this.holdTree();
+    this.leaping = false;
+    this.righting = 1;
+  }
+
+  private stepSwim(intent: MoveIntent, dt: number): void {
+    const { swimmer } = this;
+    const exit = swimmer.step({
+      x: intent.x, z: intent.z, sprint: intent.sprint,
+      jumpPressed: intent.jumpPressed, upHeld: intent.jumpHeld, downHeld: intent.crouchHeld === true,
+    }, dt);
+    this.attitude.copy(swimmer.attitude);
+    this.position.copy(swimmer.centre).addScaledVector(UP, -bodyHeight);
+    this.velocity.copy(swimmer.velocity);
+    this.yaw = swimmer.yaw;
+    this.yawRate = swimmer.yawRate;
+    this.wading = Math.max(swimmer.surface - this.position.y, 0);
+    this.stayInWorld();
+    if (!exit) {
+      swimmer.centre.copy(this.position).addScaledVector(UP, bodyHeight);
+      this.state = swimmer.under > 0.5 ? 'swim' : swimmer.effort > 0.12 ? 'paddle' : 'float';
+      this.placeRoot();
+      return;
+    }
+    this.startFall(0.3);
+    if (exit === 'leap') {
+      this.leaping = true;
+      this.wading = 0;
+      this.state = 'rise';
+    } else if (exit === 'stand') {
+      this.velocity.y = Math.min(this.velocity.y, 0);
+      this.state = 'fall';
+    } else this.wading = 0;
+    this.stepUpright({ ...intent, jumpPressed: false }, dt);
   }
 
   // ------------------------------------------------------------ vines and gliding
@@ -243,12 +313,22 @@ export class CharacterMovement {
     const going = Math.hypot(intent.x, intent.z) > open.push || this.horizontalSpeed > open.speed;
     const ready = !this.folded && going && height > open.height && this.landingIn > open.landingIn
       && this.velocity.y < (this.offVine ? 4 : open.rising) && (this.offBranch || this.righting >= 0.6)
-      && this.swinger.arrivesIn > swingingConfig.soon && this.clearAhead(open.landingIn);
+      && this.swinger.arrivesIn > swingingConfig.soon && this.clearAhead(open.landingIn) && !this.overWater(open.plunge);
     if (!byHand && !ready) return;
     this.sinceJumpPressed = 1;
     this.folded = this.offVine = false;
     this.righting = 1;
     glider.start(this.attitude);
+  }
+
+  /** Whether the jump it is on comes down in deep water, no further below than this. */
+  private overWater(within: number): boolean {
+    if (!this.river) return false;
+    const { position, velocity, landingIn } = this;
+    const [x, z] = [position.x + velocity.x * landingIn, position.z + velocity.z * landingIn];
+    const floor = this.physics.floorBelow(x, position.y, z, 12);
+    const water = floor === null ? null : this.swimmer.read(x, floor + 0.1, z);
+    return water !== null && floor !== null && water.surface - floor > swimmingConfig.enter * 2 && position.y - water.surface < within;
   }
 
   /** Whether the jump it is on meets nothing for this long, so there is time to open. */
@@ -457,7 +537,7 @@ export class CharacterMovement {
 
   private placeRoot(): void {
     this.root.copy(this.position);
-    if (this.righting >= 1 && !this.onTree && !this.swinger.active && !this.glider.active) return;
+    if (this.righting >= 1 && !this.onTree && !this.swinger.active && !this.glider.active && !this.swimmer.active) return;
     this.root.addScaledVector(UP, bodyHeight).sub(this.centre.copy(UP).applyQuaternion(this.attitude).multiplyScalar(bodyHeight));
   }
 
@@ -501,7 +581,13 @@ export class CharacterMovement {
     else if (push < jogThreshold) speed = walk * Math.max(0.35, push / jogThreshold);
     else speed = MathUtils.lerp(walk, jog, Math.min((push - jogThreshold) / (0.95 - jogThreshold), 1));
     const rise = Math.sin(this.slopeAhead);
-    return speed * (1 - rise * (rise > 0 ? config.slope.uphillPenalty : config.slope.downhillBonus));
+    return speed * this.waterSlows * (1 - rise * (rise > 0 ? config.slope.uphillPenalty : config.slope.downhillBonus));
+  }
+
+  /** Wading takes effort: 1 on dry ground, less as the water deepens. */
+  private get waterSlows(): number {
+    const { from, slowest } = swimmingConfig.wade;
+    return this.wading <= from ? 1 : MathUtils.lerp(1, slowest, MathUtils.smoothstep(this.wading, from, swimmingConfig.enter));
   }
 
   /** Air control bends the path but never eats momentum. */

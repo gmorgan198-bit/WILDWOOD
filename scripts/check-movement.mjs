@@ -23,7 +23,8 @@ try {
   const { Limb } = await load('/src/world/limb.ts');
   const { LimbIndex } = await load('/src/world/limbIndex.ts');
   const { climbingConfig } = await load('/src/data/climbing.ts');
-  const layout = createLayout();
+  // The land as it was when the approved play was recorded. check-water.mjs plays in the full world.
+  const layout = createLayout(false);
   const limbs = layout.limbs.map((data) => new Limb(data));
   const index = new LimbIndex(limbs);
   const physics = await PhysicsWorld.create(layout, limbs);
@@ -167,7 +168,7 @@ try {
   }
   { // Sprinting at every nearby trunk: slide past or stop, never pass through.
     let closest = 9;
-    for (const tree of createLayout().trees.filter((t) => Math.hypot(t.x, t.z) < 25)) {
+    for (const tree of layout.trees.filter((t) => Math.hypot(t.x, t.z) < 25)) {
       const c = settled(tree.x + 0.05, tree.z + 3, tree.y + 3);
       run(c, 1.2, { z: -1, sprint: true }, () => {
         closest = Math.min(closest, Math.hypot(c.position.x - tree.x, c.position.z - tree.z) / tree.scale);
