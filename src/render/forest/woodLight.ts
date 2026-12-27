@@ -145,7 +145,7 @@ export function woodland(material: MeshStandardMaterial, shared: WoodUniforms, {
         .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
         float edge = pow(1.0 - saturate(dot(geometryNormal, geometryViewDir)), 3.0);
         float behind = pow(saturate(-dot(geometryViewDir, directLight.direction)), 2.0);
-        reflectedLight.directDiffuse += directLight.color * mossy * edge * (0.02 + 0.26 * behind) * vec3(0.5, 0.56, 0.09) * (0.3 + fine);
+        reflectedLight.directDiffuse += directLight.color * mossy * edge * (0.03 + 0.36 * behind) * vec3(0.6, 0.56, 0.07) * (0.3 + fine);
         reflectedLight.indirectDiffuse *= mix(0.45, 1.0, smoothstep(-0.1, 1.2, vRise));`);
     }
     if (kind === 'ground') {
@@ -156,7 +156,7 @@ export function woodland(material: MeshStandardMaterial, shared: WoodUniforms, {
         vec3 litter = mix(texture2D(map, woodAt.xz / 1.45).rgb, texture2D(map, woodAt.zx / 2.1 + 0.37).rgb, smoothstep(0.35, 0.65, broad.r));
         float fineMoss = texture2D(uNoise, woodAt.xz * 1.7).a;
         // Trodden earth on the trails, needles under the trees, moss where nobody walks.
-        vec3 earth = vec3(0.074, 0.043, 0.027) * (0.55 + 0.9 * texture2D(uNoise, woodAt.xz * 0.9).a);
+        vec3 earth = vec3(0.086, 0.042, 0.022) * (0.55 + 0.9 * texture2D(uNoise, woodAt.xz * 0.9).a);
         float trodden = 1.0 - smoothstep(0.12, 0.4, grown.r + (fineMoss - 0.5) * 0.3);
         diffuseColor.rgb = mix(litter, mix(earth, litter, 0.72), trodden);
         float carpet = smoothstep(0.52, 0.72, broad.r * 0.6 + grown.r * 0.22 + fineMoss * 0.34);
@@ -194,7 +194,7 @@ export function woodland(material: MeshStandardMaterial, shared: WoodUniforms, {
         // Light comes through leaves, most of all when looking towards the sun.
         float facing = saturate(0.35 - 0.65 * dot(geometryNormal, directLight.direction));
         float behind = pow(saturate(-dot(geometryViewDir, directLight.direction)), 3.0);
-        reflectedLight.directDiffuse += directLight.color * diffuseColor.rgb * vec3(1.05, 1.15, 0.45) * (facing * 0.3 + behind * ${small ? '0.34' : '0.28'});`);
+        reflectedLight.directDiffuse += directLight.color * diffuseColor.rgb * vec3(0.86, 1.18, 0.26) * (facing * 0.3 + behind * ${small ? '0.27' : '0.25'});`);
     }
     shader.fragmentShader = fragment;
   };

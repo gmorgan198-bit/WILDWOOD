@@ -11,7 +11,8 @@ Stage 6 (forest) is in three parts. 6A, the look and the forest floor, is live (
 the phone on High. 6B, the canopy and linked routes, is live (27 Dec 14:28) and also runs
 smoothly there on High. 6C has begun: climbing every tree, and the fix for the flip in a trunk leap, are live
 (27 Dec 18:00). Wildlife is live (27 Dec 18:19) and runs smoothly on the phone, no issues reported. Falling leaves,
-pollen, dust and fireflies are built and checked here, not merged. Day and night come next.
+pollen, dust and fireflies are merged (27 Dec, PR 16). Richer colours, from a reference photo, are built and checked here,
+not merged. Day and night come next.
 
 ## Done
 - M1 foundation: Vite, strict TypeScript, three.js, GitHub Pages deploy.
@@ -58,7 +59,11 @@ pollen, dust and fireflies are built and checked here, not merged. Day and night
 - Stage 6C, air: falling leaves that swing down, lie a while and go, pollen and dust that show only in sunlight, and
   faint fireflies in the shade.
 
+- Richer colours by request: bluer sky and haze, golden sun, beams and moss edges, greener plants, redder bark and earth.
+
 ## Decisions
+- Colour is set at its source (sun, haze, sky, moss, bark and leaf pictures), with a light final grade in
+  `forestConfig.grade` that lifts dull colours more than bright ones, so nothing turns garish.
 - What drifts in the air is `src/render/forest/drift.ts`, numbers in `src/data/drift.ts`. Each one's place follows from
   the time alone, worked out on the graphics chip, so it is two draws and no work for the processor. Leaves fall
   through branches and rocks, and land only on ground and water.
@@ -158,7 +163,7 @@ pollen, dust and fireflies are built and checked here, not merged. Day and night
 - Hanging under branches is 3C. Climbing straight up still stops beneath one.
 
 ## Next
-1. Approve the falling leaves, pollen, dust and fireflies. Read fps and frame time off the phone after 10 minutes, then
+1. Approve the colours. Test the leaves and pollen on the phone. Read fps and frame time off the phone after 10 minutes, then
    agree a new triangle budget. Then day and night. Climbing rocks and the waterfall cliff is offered as its own step.
 2. Approve the Stage 4 changes on the phone.
 3. 3C, under branches: hang, move upside down, pull up, drop to a lower branch.
