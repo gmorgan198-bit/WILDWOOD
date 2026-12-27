@@ -26,6 +26,7 @@ const UP = new Vector3(0, 1, 0);
 export class Forest {
   readonly stone: MeshStandardMaterial;
   readonly wood: MeshStandardMaterial;
+  readonly ground: MeshStandardMaterial;
   private readonly node = new Group();
   private readonly shared: WoodUniforms;
   private readonly layers: Layer[] = [];
@@ -36,14 +37,14 @@ export class Forest {
   private readonly view = new Matrix4();
   private level = qualityLevels.medium;
 
-  constructor(scene: Scene, private readonly layout: WorldLayout, limbs: readonly Limb[], ground: Mesh) {
+  constructor(scene: Scene, private readonly layout: WorldLayout, limbs: readonly Limb[]) {
     this.shared = {
       uShade: { value: createShadeMap(layout) }, uFloor: { value: createFloorMap(layout) }, uNoise: { value: createNoise() },
       uWind: { value: 0 }, uBody: { value: new Vector3() }, uReach: { value: 30 },
     };
     this.stone = this.teach(new MeshStandardMaterial({ color: 0x77776f, roughness: 0.92 }), { kind: 'stone', moss: 0.5 });
     this.wood = this.barkOf(0xb9a892, 0.5);
-    ground.material = this.teach(new MeshStandardMaterial({ map: createLitterPicture(), roughness: 1 }), { kind: 'ground' });
+    this.ground = this.teach(new MeshStandardMaterial({ map: createLitterPicture(), roughness: 1 }), { kind: 'ground' });
     this.shafts = createShafts(this.shared);
     this.addGiants();
     this.addSlim();

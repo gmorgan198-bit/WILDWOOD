@@ -1,9 +1,13 @@
 import {
+  Box3,
+  BufferGeometry,
   CylinderGeometry,
+  Group,
   MathUtils,
   Mesh,
   MeshStandardMaterial,
   Object3D,
+  Sphere,
   type Material,
   type Scene,
   Vector3,
@@ -11,7 +15,7 @@ import {
 import { wornRock } from './forest/shapes';
 import { createGroundGeometry } from '../world/geometry';
 import type { Interactable } from '../world/interaction';
-import { SWING_FRAME } from '../world/layout';
+import { GROUND_SIZE, SWING_FRAME } from '../world/layout';
 
 /** Things to act on. */
 export interface Moving {
@@ -20,10 +24,35 @@ export interface Moving {
   interpolate(alpha: number): void;
 }
 
-/** The ground. The forest gives it its look. */
-export function addGround(scene: Scene): Mesh {
-  const ground = new Mesh(createGroundGeometry());
-  ground.receiveShadow = true;
+/** Squares along each side that the ground is drawn in, so what is out of view is left out. */
+const TILES = 5;
+
+/** The ground, as one group of tiles that share their points. The forest gives them their look. */
+export function addGround(scene: Scene, material: Material): Group {
+  const whole = createGroundGeometry();
+  const at = whole.getAttribute('position');
+  const index = whole.getIndex()?.array ?? [];
+  const tiles = Array.from({ length: TILES * TILES }, (): number[] => []);
+  const tile = (place: number): number => MathUtils.clamp(Math.floor((place / GROUND_SIZE + 0.5) * TILES), 0, TILES - 1);
+  for (let i = 0; i < index.length; i += 3) {
+    const corner = index[i] as number;
+    (tiles[tile(at.getZ(corner)) * TILES + tile(at.getX(corner))] as number[]).push(corner, index[i + 1] as number, index[i + 2] as number);
+  }
+  const ground = new Group();
+  const point = new Vector3();
+  for (const corners of tiles) {
+    const geometry = new BufferGeometry();
+    for (const [name, attribute] of Object.entries(whole.attributes)) geometry.setAttribute(name, attribute);
+    geometry.setIndex(corners);
+    // Round this tile's own points, not all those it shares.
+    const box = new Box3();
+    for (const corner of corners) box.expandByPoint(point.fromBufferAttribute(at, corner));
+    geometry.boundingBox = box;
+    geometry.boundingSphere = box.getBoundingSphere(new Sphere());
+    const mesh = new Mesh(geometry, material);
+    mesh.receiveShadow = true;
+    ground.add(mesh);
+  }
   scene.add(ground);
   return ground;
 }

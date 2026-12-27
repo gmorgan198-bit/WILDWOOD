@@ -9,8 +9,9 @@ Stage 5 (water and swimming) is live (27 Dec 10:15).
 Controls overhaul and tail-driven swimming are live (27 Dec 12:31), waiting for phone feedback.
 Stage 6 (forest) is in three parts. 6A, the look and the forest floor, is live (27 Dec 13:18) and runs smoothly on
 the phone on High. 6B, the canopy and linked routes, is live (27 Dec 14:28) and also runs
-smoothly there on High. 6C has begun: every tree can now be climbed, built and checked here, not merged. Wildlife and
-particles come next, then day and night.
+smoothly there on High. 6C has begun: climbing every tree, and the fix for the flip in a trunk leap, are live
+(27 Dec 18:00) and waiting for phone feedback. Wildlife is built and checked here, not merged. Particles come next,
+then day and night.
 
 ## Done
 - M1 foundation: Vite, strict TypeScript, three.js, GitHub Pages deploy.
@@ -50,9 +51,16 @@ particles come next, then day and night.
   Fuller canopy.
 - Stage 6C, first part: every trunk inside the world can be climbed (98 slender, 46 great), buttresses included.
   Leaves between the camera and the creature thin out.
+- Stage 6C, wildlife: songbirds, red squirrels, butterflies, dragonflies over the river, and large birds circling above
+  the trees. Birds fly off and squirrels run up the far side of their tree when the creature comes near, sooner if it runs.
 - Fixed from 3B: landing on a branch while facing the trunk could slide the creature metres along it.
 
 ## Decisions
+- Wildlife is `src/wildlife/` (what they do), `src/render/wildlife/` (shapes made in code, one draw per kind, bent in
+  the shader) and `src/data/wildlife.ts` (numbers). It is only for show: nothing in the game depends on it. A small
+  number live round the creature, and those left behind move in ahead of it, so the whole wood seems full.
+- `check-wildlife.mjs` follows four minutes of play. A number after it starts elsewhere on the route: try several.
+- The ground is drawn in 25 tiles, so what is out of view costs nothing. Its shape is unchanged.
 - The forest is data in `src/data/forest.ts`; `src/world/forest.ts` places it; `src/render/forest/` draws it.
   All textures are drawn in code at start-up. There is no real bloom: haze glows towards the sun instead.
 - Trunk shadows for the whole wood are one map worked out at the start, as the sun is still. Only things near
@@ -127,8 +135,8 @@ particles come next, then day and night.
 
 ## Known issues
 - 6A was reported smooth on the phone on High, without figures. Heat after 10 minutes is not recorded.
-- 6B was reported smooth on the phone on High, without figures. Here High is up to 73 draw calls and about 470k triangles, which leaves
-  little room under the 500k target for 6C. The ground (70k) is the first thing to thin.
+- 6B was reported smooth on the phone on High, without figures. With wildlife, High here is up to 89 draw calls and about
+  470k triangles, so there is still little room under the 500k target.
 - Rocks, the cliff by the waterfall and the boughs of forest trees can't be climbed. Great trees past the 60 m edge
   are only to look at. Small roots are not solid.
 - Rare snap of about 33 degrees in one frame climbing at one treetop (11.4 m). It was already live, and
@@ -143,7 +151,8 @@ particles come next, then day and night.
 - Hanging under branches is 3C. Climbing straight up still stops beneath one.
 
 ## Next
-1. Approve climbing every tree and test it on the phone. Then thin the ground mesh and build the wildlife and particles.
+1. Approve the wildlife and test it on the phone, with climbing every tree. Then falling leaves, pollen, dust and
+   fireflies. Climbing rocks and the waterfall cliff is offered as its own step.
 2. Approve the Stage 4 changes on the phone.
 3. 3C, under branches: hang, move upside down, pull up, drop to a lower branch.
 4. Later: a faster gallop, perhaps 15 to 25 m/s, which needs a bigger world.
