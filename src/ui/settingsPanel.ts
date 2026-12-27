@@ -1,20 +1,23 @@
+import type { TimeOfDay } from '../data/daylight';
 import type { Quality } from '../data/forest';
 import { type Preferences, savePreferences } from '../core/preferences';
 
 /** Binds the settings form to preferences. Changes apply at once. */
 export function setUpSettings(
-  toggle: HTMLButtonElement, form: HTMLFormElement, view: HTMLElement, overlay: HTMLElement, preferences: Preferences, onQuality: () => void,
+  toggle: HTMLButtonElement, form: HTMLFormElement, view: HTMLElement, overlay: HTMLElement, preferences: Preferences, onQuality: () => void, onTime: () => void,
 ): void {
   const input = (name: string): HTMLInputElement => form.elements.namedItem(name) as HTMLInputElement;
   const ranges = ['lookSensitivity', 'stickSensitivity', 'cameraDistance'] as const;
   const switches = ['invertLook', 'autoFollow'] as const;
 
   const quality = form.elements.namedItem('quality') as HTMLSelectElement;
+  const time = form.elements.namedItem('timeOfDay') as HTMLSelectElement;
 
   const show = (): void => {
     for (const name of ranges) input(name).value = String(preferences[name]);
     for (const name of switches) input(name).checked = preferences[name];
     quality.value = preferences.quality;
+    time.value = preferences.timeOfDay;
     input('debug').checked = !overlay.hidden;
   };
   form.addEventListener('input', () => {
@@ -24,6 +27,10 @@ export function setUpSettings(
     if (preferences.quality !== quality.value) {
       preferences.quality = quality.value as Quality;
       onQuality();
+    }
+    if (preferences.timeOfDay !== time.value) {
+      preferences.timeOfDay = time.value as TimeOfDay;
+      onTime();
     }
     savePreferences(preferences);
   });

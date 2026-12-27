@@ -12,7 +12,8 @@ the phone on High. 6B, the canopy and linked routes, is live (27 Dec 14:28) and 
 smoothly there on High. 6C has begun: climbing every tree, and the fix for the flip in a trunk leap, are live
 (27 Dec 18:00). Wildlife is live (27 Dec 18:19) and runs smoothly on the phone, no issues reported. Falling leaves,
 pollen, dust and fireflies (18:39) and richer colours from a reference photo (18:51) are live. The Ultra setting
-is live (27 Dec 19:03), and its look and smoothness are approved on the phone. Day and night come next, the last of 6C.
+is live (27 Dec 19:03), and its look and smoothness are approved on the phone. Day and night, the last
+of 6C, went out on 27 Dec and wait for phone feedback.
 
 ## Done
 - M1 foundation: Vite, strict TypeScript, three.js, GitHub Pages deploy.
@@ -61,6 +62,8 @@ is live (27 Dec 19:03), and its look and smoothness are approved on the phone. D
 
 - Ultra, a fourth Detail setting: soft shade where things meet, golden light in the air, a gentle glow, sharper and wider
   shadows that plants cast too, about twice the ferns, grass, and shaggy moss on the great trunks.
+- Day and night: a 24-minute day through dawn, morning, midday, dusk and a moonlit night, with a Time of day setting that
+  can hold any of them. Animals sleep at night and fireflies come out from dusk. The game starts in the approved morning.
 - Richer colours by request: bluer sky and haze, golden sun, beams and moss edges, greener plants, redder bark and earth.
 
 ## Decisions
@@ -81,8 +84,13 @@ is live (27 Dec 19:03), and its look and smoothness are approved on the phone. D
 - The ground is drawn in 25 tiles, so what is out of view costs nothing. Its shape is unchanged.
 - The forest is data in `src/data/forest.ts`; `src/world/forest.ts` places it; `src/render/forest/` draws it.
   All textures are drawn in code at start-up. There is no real bloom: haze glows towards the sun instead.
-- Trunk shadows for the whole wood are one map worked out at the start, as the sun is still. Only things near
-  the creature cast live shadows. Day and night (6C) will need that map redone as the sun moves.
+- One clock, `src/render/daylight.ts`, drives all light through shared shader values. Its numbers, five looks and a timetable,
+  are in `src/data/daylight.ts`. Nothing else keeps time, and movement does not know about it.
+- Trunk shadows for the whole wood are one map (`shadeMap.ts`), drawn by the graphics chip again each frame as the sun moves:
+  one small extra draw. Only things near the creature cast live shadows.
+- The sun and moon change places at two moments when neither gives light. The sky gives more then, so it is never too dark.
+- River reflections are pictured once for each of the five looks at the start and mixed, so play never pauses to redo them.
+- `check-daylight.mjs` follows a whole day: no jumps in the light, an exact morning, and animals that keep the hours.
 - Forest trunks are `Stem` limbs (`src/world/stem.ts`), built from the same layout that is drawn and made solid. The
   climber follows bark that is not round by measuring its slope. Round limbs use the same maths as before.
 - A leap off any trunk can no longer flip over in one frame, by request. The approved recording was made again for
@@ -160,6 +168,7 @@ is live (27 Dec 19:03), and its look and smoothness are approved on the phone. D
   are only to look at. Small roots are not solid.
 - Rare snap of about 33 degrees in one frame climbing at one treetop (11.4 m). It was already live, and
   the random play in the checks only meets it with other seeds. Left alone, as climbing is approved.
+- Starting takes a little longer, as ten reflection pictures are taken instead of two. Not measured on the phone.
 - Reflections do not show the creature or other moving things.
 - There is no breath limit yet, and the creature does not shake itself dry.
 - First download is about 3 MB, mostly Rapier's embedded engine.
@@ -170,8 +179,8 @@ is live (27 Dec 19:03), and its look and smoothness are approved on the phone. D
 - Hanging under branches is 3C. Climbing straight up still stops beneath one.
 
 ## Next
-1. Day and night. The trunk shadow map, haze, sky, sunbeams, the light in the air on Ultra and the two river reflections
-   all assume a still sun, so plan how each follows it first. Show a plan and picture before building. Climbing rocks and the waterfall cliff is offered as its own step.
+1. Phone test of day and night: look of each time, smoothness on Ultra with the day moving, heat after 10 minutes.
+   Climbing rocks and the waterfall cliff is offered as its own step.
 2. Approve the Stage 4 changes on the phone.
 3. 3C, under branches: hang, move upside down, pull up, drop to a lower branch.
 4. Later: a faster gallop, perhaps 15 to 25 m/s, which needs a bigger world.

@@ -1,15 +1,13 @@
 import {
-  DataTexture, DoubleSide, type IUniform, LinearFilter, LinearMipmapLinearFilter, MathUtils, MeshDepthMaterial, type MeshStandardMaterial, RedFormat,
-  RepeatWrapping, RGBAFormat, ShaderChunk, Texture, Vector3,
+  DataTexture, DoubleSide, type IUniform, LinearFilter, LinearMipmapLinearFilter, MathUtils, MeshDepthMaterial, type MeshStandardMaterial, RepeatWrapping, RGBAFormat, ShaderChunk, Texture, Vector3,
 } from 'three';
-import { forestConfig as config, SUN } from '../../data/forest';
+import { forestConfig as config } from '../../data/forest';
 import { undergrowth } from '../../world/forest';
-import { giantRadius } from '../../world/giant';
 import { GROUND_SIZE, type WorldLayout } from '../../world/layout';
-import { SLIM } from '../../world/slim';
+import type { DaylightUniforms } from '../daylight';
 
 /** Values every woodland material shares. */
-export interface WoodUniforms {
+export interface WoodUniforms extends DaylightUniforms {
   [name: string]: IUniform;
   /** Height of the highest trunk between each place and the sun, over 40 m. */
   uShade: { value: Texture };
@@ -40,18 +38,17 @@ export interface WoodOptions {
 
 const real = (n: number): string => n.toFixed(4);
 const vec3 = (v: readonly number[]): string => `vec3(${v.map(real).join(', ')})`;
-/** How far a shadow falls for each metre up. */
-export const slant = `vec2(${real(SUN.x / SUN.y)}, ${real(SUN.z / SUN.y)})`;
 
 /** Shader code for the sun at a place. More taps make softer edges. */
 export const sunlight = (taps: number): string => /* glsl */ `
   uniform sampler2D uShade, uNoise, uFloor;
+  uniform vec2 uSlant;
   uniform float uWind;
   vec3 woodAt;
   float mossy = 0.0;
   /** Share of the sun reaching a place through the trunks and the leaves overhead. */
   float woodSun(vec3 at) {
-    vec2 foot = at.xz - ${slant} * at.y;
+    vec2 foot = at.xz - uSlant * at.y;
     // A few looks, pushed about a little, for soft and natural edges.
     vec2 rough = (texture2D(uNoise, foot * 0.8).ar - 0.5) * 0.3;
     float lit = 0.0;
@@ -231,47 +228,6 @@ ${bent(small, 'cameraPosition')}
 /** Whether a material, or the one it was copied from, has been taught already. */
 export function isWoodland(material: MeshStandardMaterial): boolean {
   return material.customProgramCacheKey().includes('wood ');
-}
-
-/** Trunk shadows for the whole wood, worked out once: the sun does not move. */
-export function createShadeMap({ giants, trees, limbs }: WorldLayout): DataTexture {
-  const size = 1024;
-  const data = new Uint8Array(size * size);
-  const texel = GROUND_SIZE / size;
-  const [sx, sz] = [SUN.x / SUN.y, SUN.z / SUN.y];
-  const long = Math.hypot(sx, sz);
-  /** A disc of trunk this high up, slid along the ground to where its shadow falls. */
-  const stamp = (x: number, z: number, y: number, radius: number): void => {
-    const [cx, cz] = [(x - sx * y + GROUND_SIZE / 2) / texel, (z - sz * y + GROUND_SIZE / 2) / texel];
-    const r = Math.max(radius / texel, 0.75);
-    const high = MathUtils.clamp((y / 40) * 255, 0, 255);
-    for (let iz = Math.max(Math.ceil(cz - r), 0); iz <= Math.min(cz + r, size - 1); iz++) {
-      const half = Math.sqrt(Math.max(r * r - (iz - cz) ** 2, 0));
-      for (let ix = Math.max(Math.ceil(cx - half), 0); ix <= Math.min(cx + half, size - 1); ix++) {
-        const i = iz * size + ix;
-        if ((data[i] as number) < high) data[i] = high;
-      }
-    }
-  };
-  for (const { x, y, z, radius, tall } of giants) {
-    for (let up = 0; up < 30; up += (radius * 0.4) / long) stamp(x, z, y + up * tall, giantRadius(0.6, up) * radius);
-  }
-  for (const { x, y, z, scale } of trees) {
-    for (let up = 0; up < SLIM.height * scale; up += 0.12) stamp(x, z, y + up, SLIM.radius * scale * (1 - (0.8 * up) / (SLIM.height * scale)));
-  }
-  for (const { points } of limbs) {
-    for (let i = 0; i < points.length - 1; i++) {
-      const [a, b] = [points[i], points[i + 1]] as [readonly number[], readonly number[]];
-      for (let k = 0; k < 1; k += 0.05) {
-        const [x, y, z, r] = [0, 1, 2, 3].map((n) => MathUtils.lerp(a[n] as number, b[n] as number, k)) as [number, number, number, number];
-        stamp(x, z, y, r);
-      }
-    }
-  }
-  const map = new DataTexture(data, size, size, RedFormat);
-  map.magFilter = map.minFilter = LinearFilter;
-  map.needsUpdate = true;
-  return map;
 }
 
 export function createFloorMap({ giants, trees, rocks, logs, limbs }: WorldLayout): DataTexture {

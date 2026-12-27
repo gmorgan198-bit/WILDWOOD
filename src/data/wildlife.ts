@@ -1,5 +1,7 @@
 /** The animals of the wood. Distances in metres, times in seconds, colours as sRGB hex. */
 export const wildlifeConfig = {
+  /** At dusk, those at least this far off fade away, at this share of their size a second. */
+  bedtime: { away: 9, fade: 0.6 },
   /**
    * Each kind lives round the creature: any left further behind than `far` turns up again between
    * the two distances in `arrive`. That keeps the wood lively without filling all of it.

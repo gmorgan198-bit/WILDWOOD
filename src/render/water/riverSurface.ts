@@ -6,7 +6,7 @@ import { FALL, LOWER, RIVER_ROCKS, STREAM, UPPER, WAVES } from '../../data/river
 import { waterLook as look } from '../../data/water';
 import { groundHeight } from '../../world/layout';
 import { River } from '../../world/river';
-import { real, sunward, vec3, type WaterUniforms } from './submerged';
+import { real, vec3, type WaterUniforms } from './submerged';
 
 const CELL = 0.42;
 /** The surface carries on under the bank this far, so the bank always hides its edge. */
@@ -86,16 +86,19 @@ const wave = WAVES.map(({ height, length, turn, speed }) => {
 const [broad, fine] = look.normals.scales;
 const [strong, weak] = look.normals.strength;
 
+export interface Reflections { readonly pool: CubeTexture; readonly bend: CubeTexture }
+
 export interface RiverSurface {
   readonly mesh: Mesh;
   readonly ripples: readonly Vector4[];
-  setReflections(near: CubeTexture, far: CubeTexture): void;
+  /** Pictures by the pool and by the bend, at the times of day before and after now. @param part of the way between. */
+  setReflections(before: Reflections, after: Reflections, part: number): void;
 }
 
 /** The moving surface: waves, two scrolling ripple patterns carried by the current, reflections and foam. */
 export function createRiverSurface(shared: WaterUniforms): RiverSurface {
   const ripples = Array.from({ length: look.ripples.count }, () => new Vector4(0, 0, -99, 0));
-  const own = UniformsUtils.merge([UniformsLib.fog, { uPool: { value: null }, uBend: { value: null } }]);
+  const own = UniformsUtils.merge([UniformsLib.fog, { uPool: { value: null }, uBend: { value: null }, uNextPool: { value: null }, uNextBend: { value: null }, uPart: { value: 0 } }]);
   const material = new ShaderMaterial({
     uniforms: { ...own, ...shared, uRipples: { value: ripples } },
     transparent: true, depthWrite: false, side: DoubleSide, fog: true,
@@ -121,8 +124,9 @@ export function createRiverSurface(shared: WaterUniforms): RiverSurface {
       #include <common>
       #include <fog_pars_fragment>
       uniform sampler2D uWaterMap;
-      uniform samplerCube uPool, uBend;
-      uniform float uTime, uCameraUnder;
+      uniform samplerCube uPool, uBend, uNextPool, uNextBend;
+      uniform float uTime, uCameraUnder, uPart;
+      uniform vec3 uGlint, uPale;
       uniform vec4 uRipples[${look.ripples.count}];
       varying vec3 vAt;
       varying vec2 vFlow, vSlope;
@@ -168,16 +172,19 @@ export function createRiverSurface(shared: WaterUniforms): RiverSurface {
         if (cameraPosition.y > vAt.y) {
           vec3 bounce = reflect(-toEye, normal);
           bounce.y = max(abs(bounce.y), 0.09);
-          vec3 seen = mix(textureCube(uBend, bounce, 1.2).rgb, textureCube(uPool, bounce, 1.2).rgb, smoothstep(2.0, 12.0, vAt.x));
+          float up = smoothstep(2.0, 12.0, vAt.x);
+          vec3 seen = mix(textureCube(uBend, bounce, 1.2).rgb, textureCube(uPool, bounce, 1.2).rgb, up);
+          vec3 next = mix(textureCube(uNextBend, bounce, 1.2).rgb, textureCube(uNextPool, bounce, 1.2).rgb, up);
+          seen = mix(seen, next, uPart);
           float facing = max(dot(toEye, normal), 0.0);
           float mirror = 0.02 + 0.98 * pow(1.0 - facing, 5.0);
-          float glint = pow(max(dot(normal, normalize(toEye + ${vec3(sunward.toArray())})), 0.0), 900.0);
-          color = seen * mirror + vec3(1.0, 0.86, 0.68) * glint * 0.8;
+          float glint = pow(max(dot(normal, normalize(toEye + uSun)), 0.0), 900.0);
+          color = seen * mirror + uGlint * glint * 0.8;
           alpha = min(mirror + glint * 0.8, 1.0);
         } else {
           // From below: the sky through a round window overhead, a dim mirror beyond it.
           float window = smoothstep(0.58, 0.76, dot(-toEye, normal) + 0.03);
-          color = mix(${vec3(look.scatter)} * 1.4, vec3(0.36, 0.44, 0.4), window);
+          color = mix(${vec3(look.scatter)} * 1.4, vec3(0.36, 0.44, 0.4), window) * uPale;
           alpha = mix(0.92, 0.7, window);
           color *= alpha;
         }
@@ -188,7 +195,7 @@ export function createRiverSurface(shared: WaterUniforms): RiverSurface {
         float fineLace = mix(texture2D(uWaterMap, pa * 1.9).b, texture2D(uWaterMap, pb * 1.9).b, mixed);
         float amount = clamp(vFoam + shore * (0.12 + 0.3 * min(quick, 1.0)) + crest * 1.6, 0.0, 1.0);
         float foam = smoothstep(1.0 - amount * 0.85, 1.32 - amount * 0.6, lace * 0.62 + fineLace * 0.5) * smoothstep(0.0, 0.12, amount);
-        vec3 lit = vec3(0.5, 0.53, 0.5) * (0.8 + 0.3 * normal.y);
+        vec3 lit = uPale * vec3(0.5, 0.53, 0.5) * (0.8 + 0.3 * normal.y);
         alpha = alpha + foam * 0.88 * (1.0 - alpha);
         color = mix(color, lit, foam * 0.88);
 
@@ -207,9 +214,9 @@ export function createRiverSurface(shared: WaterUniforms): RiverSurface {
   return {
     mesh: Object.assign(new Mesh(createSurfaceGeometry(new River()), material), { renderOrder: 1 }),
     ripples,
-    setReflections(near, far) {
-      (material.uniforms.uPool as { value: unknown }).value = near;
-      (material.uniforms.uBend as { value: unknown }).value = far;
+    setReflections(before, after, part) {
+      const values = { uPool: before.pool, uBend: before.bend, uNextPool: after.pool, uNextBend: after.bend, uPart: part };
+      for (const [name, value] of Object.entries(values)) (material.uniforms[name] as { value: unknown }).value = value;
     },
   };
 }

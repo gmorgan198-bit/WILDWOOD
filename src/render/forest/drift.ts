@@ -4,7 +4,6 @@ import {
   UniformsLib, UniformsUtils,
 } from 'three';
 import { driftConfig as config } from '../../data/drift';
-import { forestConfig, SUN } from '../../data/forest';
 import { LOWER } from '../../data/river';
 import { GROUND_SIZE, groundHeight, seededRandom } from '../../world/layout';
 import { nearRiver } from '../../world/river';
@@ -13,7 +12,6 @@ import { sunlight, type WoodUniforms } from './woodLight';
 const { lerp } = MathUtils;
 const real = (n: number): string => n.toFixed(5);
 const vec3 = (v: readonly number[]): string => `vec3(${v.map(real).join(', ')})`;
-const sunward = vec3(SUN.clone().normalize().toArray());
 
 /** Height of the ground, or of the water over it, for things to land on. */
 function createHeights(): DataTexture {
@@ -106,8 +104,6 @@ function leafGeometry(random: () => number): InstancedBufferGeometry {
 
 function leafMaterial(shared: WoodUniforms): ShaderMaterial {
   const { around, lie } = config.leaves;
-  const { sun, sky, earth } = { sun: [1, 0.76, 0.44], sky: [0.5, 0.61, 0.56], earth: [0.09, 0.09, 0.028] };
-  const { strength, fill } = forestConfig.light;
   return new ShaderMaterial({
     side: DoubleSide, fog: true,
     uniforms: { ...UniformsUtils.merge([UniformsLib.fog]), ...shared },
@@ -158,15 +154,15 @@ function leafMaterial(shared: WoodUniforms): ShaderMaterial {
     fragmentShader: /* glsl */ `
       #include <common>
       #include <fog_pars_fragment>
+      uniform vec3 uLeafSun, uLeafSky, uLeafEarth;
       varying vec3 vColor, vNormalAt;
       varying float vSun;
       void main() {
         vec3 up = normalize(vNormalAt) * (gl_FrontFacing ? 1.0 : -1.0);
-        float facing = dot(up, ${sunward});
+        float facing = dot(up, uSun);
         // Lit from the front, or glowing with the sun behind it.
         float sun = max(facing, 0.0) + max(-facing, 0.0) * 0.55;
-        vec3 light = ${vec3(sun)} * sun * vSun * ${real(strength / Math.PI)}
-          + mix(${vec3(earth)}, ${vec3(sky)}, up.y * 0.5 + 0.5) * ${real(fill / Math.PI)};
+        vec3 light = uLeafSun * sun * vSun + mix(uLeafEarth, uLeafSky, up.y * 0.5 + 0.5);
         gl_FragColor = vec4(vColor * light, 1.0);
         #include <fog_fragment>
         #include <tonemapping_fragment>
@@ -197,6 +193,8 @@ function moteMaterial(shared: WoodUniforms): ShaderMaterial {
     vertexShader: /* glsl */ `
       attribute vec3 seed;
       uniform float uHalf, uAdded;
+      uniform vec2 uFlies;
+      uniform vec3 uSun, uDust;
       varying vec3 vGlow;
       varying float vCore;
       ${sunlight(1)}
@@ -224,20 +222,20 @@ function moteMaterial(shared: WoodUniforms): ShaderMaterial {
         float lit = woodSun(at);
         if (kind < 1.5) {
           // Brightest looking towards the sun, and nothing at all in the shade.
-          float toward = max(dot(off / far, ${sunward}), 0.0);
+          float toward = max(dot(off / far, uSun), 0.0);
           shine = lit * (0.3 + 1.7 * pow(toward, 3.0)) * (0.8 + 0.2 * sin(t * 2.0 + own * 9.0));
           shine *= 1.0 - smoothstep(0.75, 1.0, abs(off.y) / (space.y * 0.5));
         } else {
           // Lights up slowly, holds, and goes dark for a while.
           float beat = fract(t * 0.16 + fract(own * 7.3));
-          shine = smoothstep(0.0, 0.1, beat) * (1.0 - smoothstep(0.22, 0.45, beat)) * (1.0 - smoothstep(0.05, 0.4, lit));
+          shine = smoothstep(0.0, 0.1, beat) * (1.0 - smoothstep(0.22, 0.45, beat)) * (1.0 - smoothstep(0.05, 0.4, lit)) * uFlies.y * smoothstep(0.0, 0.05, uFlies.x - fract(own * 3.7));
         }
         shine *= within(at.xz, space.x) * smoothstep(0.3, 1.0, far);
         float pixels = seed.y * 2.0 * projectionMatrix[1][1] * uHalf / far;
         // Smaller than a dot is drawn as a fainter dot, so nothing flickers.
         float least = 1.6;
         shine *= min(1.0, pixels * pixels / (least * least));
-        vGlow = (${each(({ colour, strength }) => `${vec3(colour)} * ${real(strength)}`)}) * shine * uAdded;
+        vGlow = (${each(({ colour, strength }) => `${vec3(colour)} * ${real(strength)}`)}) * (kind < 1.5 ? uDust : vec3(1.0)) * shine * uAdded;
         vCore = step(1.5, kind);
         gl_PointSize = clamp(pixels, least, 48.0);
         gl_Position = shine > 0.004 ? projectionMatrix * viewMatrix * vec4(at, 1.0) : vec4(2.0, 2.0, 2.0, 1.0);

@@ -40,7 +40,7 @@ async function start(): Promise<void> {
   setUpSettings(element<HTMLButtonElement>('settings'), element<HTMLFormElement>('settings-panel'), canvas, debug, preferences, () => {
     game.setQuality(preferences.quality);
     resize();
-  });
+  }, () => game.setTime(preferences.timeOfDay));
 
   element('loading').hidden = true;
 

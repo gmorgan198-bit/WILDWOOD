@@ -57,6 +57,7 @@ export function createWaterfall(shared: WaterUniforms): Mesh {
       #include <fog_pars_fragment>
       uniform sampler2D uWaterMap;
       uniform float uTime;
+      uniform vec3 uPale;
       varying vec2 vUv;
       varying float vSheet;
       void main() {
@@ -71,7 +72,7 @@ export function createWaterfall(shared: WaterUniforms): Mesh {
         float white = smoothstep(0.74 - 0.3 * t, 1.0 - 0.16 * t, body);
         float ragged = 1.0 - smoothstep(0.72, 1.0, abs(vUv.x) + (threads - 0.5) * 0.45);
         float alpha = mix(0.24, 0.92, white) * ragged * (1.0 - 0.35 * vSheet) * smoothstep(0.0, 0.06, t);
-        vec3 color = mix(vec3(0.15, 0.2, 0.18), vec3(0.6, 0.63, 0.6), white) * (0.8 + 0.35 * threads);
+        vec3 color = mix(vec3(0.15, 0.2, 0.18), vec3(0.6, 0.63, 0.6), white) * uPale * (0.8 + 0.35 * threads);
         #ifdef USE_FOG
           color = mix(color, fogColor, 1.0 - exp(-fogDensity * fogDensity * vFogDepth * vFogDepth));
         #endif

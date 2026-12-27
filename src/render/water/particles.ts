@@ -1,5 +1,5 @@
 import {
-  BufferAttribute, BufferGeometry, DynamicDrawUsage, MathUtils, Points, ShaderMaterial, UniformsLib, UniformsUtils, type Vector3,
+  BufferAttribute, BufferGeometry, DynamicDrawUsage, type IUniform, MathUtils, Points, ShaderMaterial, UniformsLib, UniformsUtils, type Vector3,
 } from 'three';
 import { waterLook } from '../../data/water';
 
@@ -29,14 +29,15 @@ export class Particles {
   private readonly attributes: BufferAttribute[];
   private readonly scale = { value: 500 };
 
-  constructor() {
+  /** @param pale how light spray is at this time of day. */
+  constructor(pale: IUniform) {
     const geometry = new BufferGeometry();
     this.attributes = [new BufferAttribute(this.position, 3), new BufferAttribute(this.look, 3)];
     for (const attribute of this.attributes) attribute.setUsage(DynamicDrawUsage);
     geometry.setAttribute('position', this.attributes[0] as BufferAttribute);
     geometry.setAttribute('look', this.attributes[1] as BufferAttribute);
     this.points = new Points(geometry, new ShaderMaterial({
-      uniforms: { ...UniformsUtils.merge([UniformsLib.fog]), uScale: this.scale },
+      uniforms: { ...UniformsUtils.merge([UniformsLib.fog]), uScale: this.scale, uPale: pale },
       transparent: true, depthWrite: false, fog: true,
       vertexShader: /* glsl */ `
         #include <fog_pars_vertex>
@@ -56,6 +57,7 @@ export class Particles {
       fragmentShader: /* glsl */ `
         #include <common>
         #include <fog_pars_fragment>
+        uniform vec3 uPale;
         varying float vAlpha, vKind;
         void main() {
           vec2 at = gl_PointCoord * 2.0 - 1.0;
@@ -73,6 +75,7 @@ export class Particles {
             alpha *= (1.0 - far) * (1.0 - far);
             if (vKind > 2.5) color = vec3(0.11, 0.1, 0.07);
           }
+          color *= uPale;
           #ifdef USE_FOG
             color = mix(color, fogColor, 1.0 - exp(-fogDensity * fogDensity * vFogDepth * vFogDepth));
           #endif

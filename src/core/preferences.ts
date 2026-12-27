@@ -1,3 +1,4 @@
+import { looks, type TimeOfDay } from '../data/daylight';
 import { type Quality, qualityLevels } from '../data/forest';
 
 /** Player preferences, kept on the device. */
@@ -10,6 +11,8 @@ export interface Preferences {
   autoFollow: boolean;
   /** How much detail is drawn. */
   quality: Quality;
+  /** Whether the day goes by, or stays at one time. */
+  timeOfDay: TimeOfDay;
 }
 
 const KEY = 'wildwood.preferences';
@@ -20,6 +23,7 @@ const DEFAULTS: Preferences = {
   invertLook: false,
   autoFollow: true,
   quality: 'medium',
+  timeOfDay: 'moving',
 };
 
 export function loadPreferences(): Preferences {
@@ -33,6 +37,7 @@ export function loadPreferences(): Preferences {
     // Storage can be blocked or corrupt. Defaults are fine.
   }
   if (!(loaded.quality in qualityLevels)) loaded.quality = DEFAULTS.quality;
+  if (!(loaded.timeOfDay in looks)) loaded.timeOfDay = DEFAULTS.timeOfDay;
   return loaded;
 }
 
