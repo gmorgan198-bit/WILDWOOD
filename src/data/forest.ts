@@ -9,7 +9,7 @@ export const forestConfig = {
     /** Radius above the flare, height, least gap between two, and how many are tried for. */
     radius: [0.8, 1.75], height: [27, 36], gap: 7, count: 90, reach: 76,
     /** The first few stand in chosen places, near the start: x, z, radius. */
-    chosen: [[5.8, 11.6, 1.6], [-5.8, -9.8, 1.8], [1.6, -14, 1.45]],
+    chosen: [[6.2, 9.8, 1.5], [-9.5, -11.8, 1.7], [2.6, -15.5, 1.45]],
     /** Always this clear of clearings, water and the start. */
     margin: 0.7, start: 7.5,
   },
@@ -17,6 +17,7 @@ export const forestConfig = {
   trails: [
     [[0, 0], [-4, 1], [-8, 3.4]],
     [[0, 0], [0.6, 7], [2, 13], [1, 22], [1, 31], [4, 38], [14, 39], [25, 38]],
+    [[0, 0], [5, 1.8], [10, 3.2], [15, 6]],
     [[0, 0], [3, -8], [9, -14], [11, -20]],
     [[9, -14], [18, -17], [27, -17], [40, -15], [46, -20]],
     [[-8, 3.4], [-16, -4], [-22, -14], [-30, -17]],

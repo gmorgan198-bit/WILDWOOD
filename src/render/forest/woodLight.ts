@@ -257,7 +257,7 @@ export function createFloorMap({ giants, trees, rocks, logs, limbs }: WorldLayou
   };
   for (const { x, z, radius } of giants) shade(x, z, radius * 1.3, radius * 1.3 + 2.2, 0.3);
   for (const { x, z, scale } of trees) shade(x, z, 0.2 * scale, 1.1 * scale, 0.5);
-  for (const { kind, points: [foot] } of limbs) if (kind === 'trunk' && foot) shade(foot[0], foot[2], 0.3, 1.5, 0.4);
+  for (const { kind, points: [foot] } of limbs) if (kind === 'trunk' && foot) shade(foot[0], foot[2], foot[3] * 0.75, foot[3] + 1.2, 0.4);
   for (const { x, z, size: [w, , d] } of rocks) shade(x, z, w * 0.3, (w + d) * 0.55, 0.45);
   for (const { position: [x, , z], length, radius, yaw } of logs) {
     for (let k = -0.5; k <= 0.5; k += 0.1) shade(x + Math.cos(yaw) * length * k, z - Math.sin(yaw) * length * k, radius * 0.6, radius * 2, 0.86);

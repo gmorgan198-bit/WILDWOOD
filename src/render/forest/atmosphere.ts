@@ -87,7 +87,7 @@ export function createSky(wood: WoodUniforms): Mesh {
         float round = atan(along.z, along.x) / 6.28318;
         float posts = texture2D(uNoise, vec2(round * 3.0, 0.31 + along.y * 0.02)).g * 0.6 + texture2D(uNoise, vec2(round * 7.0, 0.77)).g * 0.4;
         float crowns = texture2D(uNoise, vec2(round * 4.0, along.y * 1.1)).b * 0.6 + texture2D(uNoise, vec2(round * 13.0, along.y * 3.3)).b * 0.4;
-        float closed = max(smoothstep(0.42, 0.52, posts) * 0.8, smoothstep(0.62, 0.5, crowns + 0.12 - along.y * 0.12) * smoothstep(0.0, 0.2, along.y));
+        float closed = max(smoothstep(0.42, 0.52, posts) * 0.8, smoothstep(0.7, 0.56, crowns + 0.1 - along.y * 0.16) * smoothstep(-0.02, 0.16, along.y));
         color = mix(color, mix(hazeTint(), ${vec3(config.sky.trees)}, smoothstep(0.0, 0.7, along.y) * 0.5 + 0.38), closed * air);
         // Rays spread from the disc like light through a small gap.
         vec3 side = normalize(cross(vec3(0.0, 1.0, 0.0), sun));
@@ -124,6 +124,7 @@ export function createShafts(wood: WoodUniforms): Mesh {
       uniform sampler2D uShade;
       varying vec2 vPart;
       varying float vBright;
+      varying vec3 vBeamAt;
       float hash(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 4375.85); }
       void main() {
         vec3 sun = ${vec3(sunward.toArray())};
@@ -138,6 +139,7 @@ export function createShafts(wood: WoodUniforms): Mesh {
         float far = length(toEye);
         vec3 across = normalize(cross(sun, toEye));
         at += across * position.x * mix(${real(width[0])}, ${real(width[1])}, b) * 2.0;
+        vBeamAt = at;
         vPart = vec2(position.x * 2.0, position.y + 0.5);
         float toward = max(dot(-toEye / far, sun), 0.0);
         vBright = ${real(strength)} * step(0.35, c) * (1.0 - smoothstep(6.0, 14.0, blocked))
@@ -147,13 +149,21 @@ export function createShafts(wood: WoodUniforms): Mesh {
         if (vBright < 0.004) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
       }`,
     fragmentShader: /* glsl */ `
+      uniform sampler2D uShade;
       varying vec2 vPart;
       varying float vBright;
+      varying vec3 vBeamAt;
+      float open(vec2 off) {
+        vec2 foot = vBeamAt.xz - ${`vec2(${real(SUN.x / SUN.y)}, ${real(SUN.z / SUN.y)})`} * vBeamAt.y + off;
+        return 1.0 - smoothstep(-0.5, 1.5, texture2D(uShade, foot / 160.0 + 0.5).r * 40.0 - vBeamAt.y);
+      }
       void main() {
+        // No beam in the shade of a trunk, so none can cut through one.
+        float clear = (open(vec2(0.0)) + open(vec2(0.3, -0.3)) + open(vec2(-0.3, 0.3))) / 3.0;
         float soft = 1.0 - vPart.x * vPart.x;
         float streak = 0.75 + 0.25 * sin(vPart.x * 9.0 + vBright * 90.0);
         float ends = smoothstep(0.0, 0.25, vPart.y) * (1.0 - smoothstep(0.55, 1.0, vPart.y));
-        gl_FragColor = vec4(vec3(1.0, 0.92, 0.72) * vBright * soft * soft * streak * ends, 1.0);
+        gl_FragColor = vec4(vec3(1.0, 0.92, 0.72) * vBright * soft * soft * streak * ends * clear * clear, 1.0);
         #include <colorspace_fragment>
       }`,
   });

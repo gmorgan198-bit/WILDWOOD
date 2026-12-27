@@ -1,5 +1,6 @@
 import { MathUtils } from 'three';
 import { forestConfig as config } from '../data/forest';
+import { GREAT_TREES } from './canopy';
 import { CLEARINGS } from './glade';
 import { GIANT_HEIGHT } from './giant';
 import { GROVE } from './grove';
@@ -11,7 +12,7 @@ export interface Giant { x: number; y: number; z: number; radius: number; tall: 
 type Spot = { x: number; z: number };
 
 const { smoothstep } = MathUtils;
-/** The obstacle course, kept clear of everything. */
+/** The Elder's glade, kept clear of other great trees. */
 const COURSE = { left: 4, right: 21, back: -9, front: 8 } as const;
 
 const inCourse = (x: number, z: number, margin: number): boolean =>
@@ -42,7 +43,6 @@ export function undergrowth(x: number, z: number): number {
   const trail = smoothstep(fromTrail(x, z) + patches(x * 3, z * 3) * 0.3, config.trailWidth * 0.8, config.trailWidth * 2.6);
   let open = 1;
   for (const { x: cx, z: cz, radius } of [{ ...GROVE, radius: 4 }, ...CLEARINGS]) open = Math.min(open, smoothstep(Math.hypot(x - cx, z - cz), radius * 0.35, radius));
-  if (inCourse(x, z, 0.4)) return 0;
   return trail * (0.3 + 0.7 * open) * smoothstep(Math.hypot(x, z), 1.5, 5);
 }
 
@@ -57,6 +57,7 @@ export function plantGiants(random: () => number, groundHeight: (x: number, z: n
     return Math.hypot(x, z) > start + room && !inCourse(x, z, room) && !nearRiver(x, z, 1.4 + room)
       && fromTrail(x, z) > config.trailWidth + room
       && [GROVE, ...CLEARINGS].every((c) => Math.hypot(x - c.x, z - c.z) > c.radius + room)
+      && GREAT_TREES.every((tree) => Math.hypot(x - tree.x, z - tree.z) > tree.radius + room + 2.6)
       && giants.every((other) => Math.hypot(x - other.x, z - other.z) > gap);
   };
   for (let tries = 0; tries < count * 60 && giants.length < count; tries++) {

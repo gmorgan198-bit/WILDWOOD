@@ -120,13 +120,16 @@ export function createLimbGeometry(limbs: readonly Limb[]): BufferGeometry {
     const { samples, length } = limb;
     const first = positions.length / 3;
     const rings = barkRings(limb);
+    // Ridges stay about as wide on a great trunk as on a twig.
+    const girth = (samples[samples.length >> 2] as { radius: number }).radius;
+    const [around, tall] = girth > 0.5 ? [Math.round(girth * 5.5), 3.2] : [2, 1.4];
     samples.forEach((sample, row) => {
       const ring = rings[row] as Vector3[];
       for (let i = 0; i <= BARK_SIDES; i++) {
         const point = ring[i % BARK_SIDES] as Vector3;
         positions.push(...point.toArray());
         normals.push(...point.clone().sub(sample.centre).normalize().toArray());
-        uvs.push((i / BARK_SIDES) * 2, ((row / (samples.length - 1)) * length) / 1.4);
+        uvs.push((i / BARK_SIDES) * around, ((row / (samples.length - 1)) * length) / tall);
       }
     });
     const width = BARK_SIDES + 1;
