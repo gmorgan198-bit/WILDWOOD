@@ -11,8 +11,8 @@ Stage 6 (forest) is in three parts. 6A, the look and the forest floor, is live (
 the phone on High. 6B, the canopy and linked routes, is live (27 Dec 14:28) and also runs
 smoothly there on High. 6C has begun: climbing every tree, and the fix for the flip in a trunk leap, are live
 (27 Dec 18:00). Wildlife is live (27 Dec 18:19) and runs smoothly on the phone, no issues reported. Falling leaves,
-pollen, dust and fireflies (18:39) and richer colours from a reference photo (18:51) are live. The Ultra setting is built
-and checked here, not merged. Day and night come next.
+pollen, dust and fireflies (18:39) and richer colours from a reference photo (18:51) are live. The Ultra setting
+is live (27 Dec 19:03), and its look and smoothness are approved on the phone. Day and night come next, the last of 6C.
 
 ## Done
 - M1 foundation: Vite, strict TypeScript, three.js, GitHub Pages deploy.
@@ -154,8 +154,8 @@ and checked here, not merged. Day and night come next.
 ## Known issues
 - 6A was reported smooth on the phone on High, without figures. Heat after 10 minutes is not recorded.
 - 6B was reported smooth on the phone on High, without figures. With wildlife, High here is up to 91 draw calls and about
-  485k triangles. Ultra is up to about 115 and 1.06 million, and has not been tried on the phone. What it adds most is work for
-  each dot of the screen, which only the phone can judge.
+  485k triangles. Ultra is up to about 115 and 1.06 million, and was reported smooth on the phone with no drops, without
+  figures. Heat after 10 minutes on Ultra is not recorded.
 - Rocks, the cliff by the waterfall and the boughs of forest trees can't be climbed. Great trees past the 60 m edge
   are only to look at. Small roots are not solid.
 - Rare snap of about 33 degrees in one frame climbing at one treetop (11.4 m). It was already live, and
@@ -170,7 +170,8 @@ and checked here, not merged. Day and night come next.
 - Hanging under branches is 3C. Climbing straight up still stops beneath one.
 
 ## Next
-1. Try Ultra on the phone, with fps and heat after 10 minutes. Then day and night. Climbing rocks and the waterfall cliff is offered as its own step.
+1. Day and night. The trunk shadow map, haze, sky, sunbeams, the light in the air on Ultra and the two river reflections
+   all assume a still sun, so plan how each follows it first. Show a plan and picture before building. Climbing rocks and the waterfall cliff is offered as its own step.
 2. Approve the Stage 4 changes on the phone.
 3. 3C, under branches: hang, move upside down, pull up, drop to a lower branch.
 4. Later: a faster gallop, perhaps 15 to 25 m/s, which needs a bigger world.
