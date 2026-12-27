@@ -1,0 +1,161 @@
+import {
+  AdditiveBlending, BackSide, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, PlaneGeometry, ShaderChunk,
+  ShaderMaterial, SphereGeometry, UniformsLib, UniformsUtils,
+} from 'three';
+import { forestConfig as config, SUN } from '../../data/forest';
+import type { WoodUniforms } from './woodLight';
+
+const vec3 = (v: readonly number[]): string => `vec3(${v.map((n) => n.toFixed(5)).join(', ')})`;
+const real = (n: number): string => n.toFixed(5);
+const sunward = SUN.clone().normalize();
+
+/**
+ * Haze that glows towards the sun, and a natural grade. Taught to every material by changing the
+ * pieces of shader that three.js builds them from, so nothing extra is drawn. Call before drawing.
+ */
+export function installAtmosphere(): void {
+  ShaderChunk.fog_pars_vertex = '#ifdef USE_FOG\n varying float vFogDepth; varying vec3 vFogAt;\n#endif';
+  ShaderChunk.fog_vertex = '#ifdef USE_FOG\n vFogDepth = -mvPosition.z; vFogAt = mvPosition.xyz;\n#endif';
+  ShaderChunk.fog_pars_fragment = /* glsl */ `
+    #ifdef USE_FOG
+      uniform vec3 fogColor;
+      varying float vFogDepth;
+      varying vec3 vFogAt;
+      #ifdef FOG_EXP2
+        uniform float fogDensity;
+      #else
+        uniform float fogNear, fogFar;
+      #endif
+      /** Haze seen along this line of sight. Thick fog is water, which has no sun in it. */
+      vec3 hazeTint() {
+        vec3 along = normalize((vec4(vFogAt, 0.0) * viewMatrix).xyz);
+        float toward = max(dot(along, ${vec3(sunward.toArray())}), 0.0);
+        #ifdef FOG_EXP2
+          float air = 1.0 - smoothstep(0.08, 0.12, fogDensity);
+        #else
+          float air = 1.0;
+        #endif
+        float glow = (pow(toward, 5.0) * 0.4 + pow(toward, 28.0) * 0.6) * ${real(config.haze.glowStrength)} * air;
+        return fogColor * mix(1.0, 0.72 + 0.4 * toward, air) + ${vec3(config.haze.glow)} * glow;
+      }
+    #endif`;
+  ShaderChunk.fog_fragment = /* glsl */ `
+    #ifdef USE_FOG
+      #ifdef FOG_EXP2
+        float fogFactor = 1.0 - exp(-fogDensity * fogDensity * vFogDepth * vFogDepth);
+      #else
+        float fogFactor = smoothstep(fogNear, fogFar, vFogDepth);
+      #endif
+      gl_FragColor.rgb = mix(gl_FragColor.rgb, hazeTint(), fogFactor);
+    #endif`;
+  ShaderChunk.tonemapping_pars_fragment = ShaderChunk.tonemapping_pars_fragment.replace(
+    'vec3 CustomToneMapping( vec3 color ) { return color; }', /* glsl */ `
+    vec3 CustomToneMapping(vec3 color) {
+      color = ACESFilmicToneMapping(color);
+      float light = dot(color, vec3(0.2126, 0.7152, 0.0722));
+      // Cool, deep shadows and warm highlights, held back a little from full colour.
+      color = mix(vec3(light), color, 0.94);
+      return color * mix(vec3(0.9, 1.0, 1.04), vec3(1.04, 1.0, 0.94), smoothstep(0.0, 0.5, light));
+    }`);
+}
+
+/** Sky seen through the leaves, and the sun with its rays. Trunks in front of it cut it off. */
+export function createSky(wood: WoodUniforms): Mesh {
+  const material = new ShaderMaterial({
+    side: BackSide, depthWrite: false, fog: true,
+    uniforms: { ...UniformsUtils.merge([UniformsLib.fog]), uNoise: wood.uNoise },
+    vertexShader: /* glsl */ `
+      #include <fog_pars_vertex>
+      varying vec3 vAlong;
+      void main() {
+        vAlong = position;
+        vec4 mvPosition = vec4(mat3(viewMatrix) * position, 1.0);
+        gl_Position = projectionMatrix * mvPosition;
+        #include <fog_vertex>
+      }`,
+    fragmentShader: /* glsl */ `
+      #include <common>
+      #include <fog_pars_fragment>
+      uniform sampler2D uNoise;
+      varying vec3 vAlong;
+      void main() {
+        vec3 along = normalize(vAlong);
+        vec3 sun = ${vec3(sunward.toArray())};
+        float air = 1.0 - smoothstep(0.08, 0.12, fogDensity);
+        vec3 color = mix(hazeTint(), ${vec3(config.sky.zenith)}, smoothstep(0.12, 0.75, along.y) * 0.75 * air);
+        // The wood goes on: far trunks, and leaves closing overhead with gaps between.
+        float round = atan(along.z, along.x) / 6.28318;
+        float posts = texture2D(uNoise, vec2(round * 3.0, 0.31 + along.y * 0.02)).g * 0.6 + texture2D(uNoise, vec2(round * 7.0, 0.77)).g * 0.4;
+        float crowns = texture2D(uNoise, vec2(round * 4.0, along.y * 1.1)).b * 0.6 + texture2D(uNoise, vec2(round * 13.0, along.y * 3.3)).b * 0.4;
+        float closed = max(smoothstep(0.42, 0.52, posts) * 0.8, smoothstep(0.62, 0.5, crowns + 0.12 - along.y * 0.12) * smoothstep(0.0, 0.2, along.y));
+        color = mix(color, mix(hazeTint(), ${vec3(config.sky.trees)}, smoothstep(0.0, 0.7, along.y) * 0.5 + 0.38), closed * air);
+        // Rays spread from the disc like light through a small gap.
+        vec3 side = normalize(cross(vec3(0.0, 1.0, 0.0), sun));
+        vec3 over = cross(sun, side);
+        vec2 off = vec2(dot(along, side), dot(along, over));
+        float far = length(off), turn = atan(off.y, off.x);
+        float rays = pow(abs(cos(turn * 4.0 + 0.4)), 26.0) + 0.6 * pow(abs(cos(turn * 7.0 + 1.1)), 40.0);
+        float star = exp(-far * 38.0) * 5.0 + rays * exp(-far * 13.0) * 0.9 + exp(-far * 7.0) * 0.5;
+        color += vec3(1.0, 0.93, 0.78) * star * air * step(0.0, dot(along, sun));
+        gl_FragColor = vec4(color, 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+  });
+  return Object.assign(new Mesh(new SphereGeometry(140, 24, 12), material), { frustumCulled: false, renderOrder: -1 });
+}
+
+/** Sunbeams standing in the haze wherever the trees let the light through. One draw call. */
+export function createShafts(wood: WoodUniforms): Mesh {
+  const { spacing, length, width, strength } = config.shafts;
+  const quad = new PlaneGeometry(1, 1);
+  const geometry = new InstancedBufferGeometry();
+  geometry.setAttribute('position', quad.getAttribute('position'));
+  geometry.setIndex(quad.getIndex());
+  const cells: number[] = [];
+  for (let x = -4; x <= 4; x++) for (let z = -4; z <= 4; z++) cells.push(x, z);
+  geometry.setAttribute('cell', new InstancedBufferAttribute(new Float32Array(cells), 2));
+  geometry.instanceCount = cells.length / 2;
+  const material = new ShaderMaterial({
+    transparent: true, depthWrite: false, blending: AdditiveBlending, side: 2,
+    uniforms: { ...wood },
+    vertexShader: /* glsl */ `
+      attribute vec2 cell;
+      uniform sampler2D uShade;
+      varying vec2 vPart;
+      varying float vBright;
+      float hash(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 4375.85); }
+      void main() {
+        vec3 sun = ${vec3(sunward.toArray())};
+        // The middle of the grid is ahead of the camera, where beams can be seen.
+        vec3 ahead = -vec3(viewMatrix[0].z, viewMatrix[1].z, viewMatrix[2].z);
+        vec2 home = floor(cameraPosition.xz / ${real(spacing)} + ahead.xz * 2.5) + cell;
+        float a = hash(home), b = hash(home + 7.7), c = hash(home + 3.1);
+        vec2 foot = (home + vec2(a, b)) * ${real(spacing)};
+        float blocked = texture2D(uShade, foot / 160.0 + 0.5).r * 40.0;
+        vec3 at = vec3(foot.x, -1.0, foot.y) + sun * (position.y + 0.5) * ${real(length)} * (0.8 + 0.5 * c);
+        vec3 toEye = cameraPosition - at;
+        float far = length(toEye);
+        vec3 across = normalize(cross(sun, toEye));
+        at += across * position.x * mix(${real(width[0])}, ${real(width[1])}, b) * 2.0;
+        vPart = vec2(position.x * 2.0, position.y + 0.5);
+        float toward = max(dot(-toEye / far, sun), 0.0);
+        vBright = ${real(strength)} * step(0.35, c) * (1.0 - smoothstep(6.0, 14.0, blocked))
+          * smoothstep(2.5, 7.0, far) * (1.0 - smoothstep(20.0, 34.0, far)) * (0.25 + 1.3 * toward * toward);
+        gl_Position = projectionMatrix * viewMatrix * vec4(at, 1.0);
+        // Nothing to draw: fold it away.
+        if (vBright < 0.004) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+      }`,
+    fragmentShader: /* glsl */ `
+      varying vec2 vPart;
+      varying float vBright;
+      void main() {
+        float soft = 1.0 - vPart.x * vPart.x;
+        float streak = 0.75 + 0.25 * sin(vPart.x * 9.0 + vBright * 90.0);
+        float ends = smoothstep(0.0, 0.25, vPart.y) * (1.0 - smoothstep(0.55, 1.0, vPart.y));
+        gl_FragColor = vec4(vec3(1.0, 0.92, 0.72) * vBright * soft * soft * streak * ends, 1.0);
+        #include <colorspace_fragment>
+      }`,
+  });
+  return Object.assign(new Mesh(geometry, material), { frustumCulled: false, renderOrder: 3 });
+}

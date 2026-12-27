@@ -1,22 +1,30 @@
+import type { Quality } from '../data/forest';
 import { type Preferences, savePreferences } from '../core/preferences';
 
 /** Binds the settings form to preferences. Changes apply at once. */
 export function setUpSettings(
-  toggle: HTMLButtonElement, form: HTMLFormElement, view: HTMLElement, overlay: HTMLElement, preferences: Preferences,
+  toggle: HTMLButtonElement, form: HTMLFormElement, view: HTMLElement, overlay: HTMLElement, preferences: Preferences, onQuality: () => void,
 ): void {
   const input = (name: string): HTMLInputElement => form.elements.namedItem(name) as HTMLInputElement;
   const ranges = ['lookSensitivity', 'stickSensitivity', 'cameraDistance'] as const;
   const switches = ['invertLook', 'autoFollow'] as const;
 
+  const quality = form.elements.namedItem('quality') as HTMLSelectElement;
+
   const show = (): void => {
     for (const name of ranges) input(name).value = String(preferences[name]);
     for (const name of switches) input(name).checked = preferences[name];
+    quality.value = preferences.quality;
     input('debug').checked = !overlay.hidden;
   };
   form.addEventListener('input', () => {
     for (const name of ranges) preferences[name] = Number(input(name).value);
     for (const name of switches) preferences[name] = input(name).checked;
     overlay.hidden = !input('debug').checked;
+    if (preferences.quality !== quality.value) {
+      preferences.quality = quality.value as Quality;
+      onQuality();
+    }
     savePreferences(preferences);
   });
   form.addEventListener('submit', (event) => event.preventDefault());

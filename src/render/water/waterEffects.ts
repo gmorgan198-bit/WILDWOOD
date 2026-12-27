@@ -6,7 +6,7 @@ import type { CharacterView } from '../../character/character';
 import { FALL, LOWER, RIVER } from '../../data/river';
 import { swimmingConfig } from '../../data/swimming';
 import { waterLook as look } from '../../data/water';
-import { createRockGeometry } from '../../world/geometry';
+import { wornRock } from '../forest/shapes';
 import type { WorldLayout } from '../../world/layout';
 import type { River } from '../../world/river';
 import { Drifters } from './drifters';
@@ -47,7 +47,7 @@ export class WaterEffects {
   private readonly scratch = new Vector3();
 
   /** @param ground patched so its river bed looks right. @param creature likewise, and gets wet. */
-  constructor(private readonly scene: Scene, layout: WorldLayout, private readonly river: River, ground: Mesh, creature: Object3D) {
+  constructor(private readonly scene: Scene, layout: WorldLayout, private readonly river: River, ground: Mesh, creature: Object3D, stone: MeshStandardMaterial) {
     this.fog = scene.fog as FogExp2;
     this.above = { colour: this.fog.color.clone(), density: this.fog.density };
     submerge(ground.material as MeshStandardMaterial, this.shared, { bed: true });
@@ -60,13 +60,16 @@ export class WaterEffects {
     this.surface = createRiverSurface(this.shared);
     this.drifters = new Drifters(river);
     this.node.add(this.surface.mesh, createWaterfall(this.shared), this.particles.points, this.drifters.leaves, this.drifters.motes);
-    scene.add(this.node, this.createRocks(layout));
+    scene.add(this.node, this.createRocks(layout, stone));
   }
 
-  private createRocks({ riverRocks }: WorldLayout): InstancedMesh {
-    const material = new MeshStandardMaterial({ color: 0x5f625b, roughness: 0.72, flatShading: true });
+  private createRocks({ riverRocks }: WorldLayout, stone: MeshStandardMaterial): InstancedMesh {
+    // A copy, taught what the forest's own stone was taught, then about water.
+    const material = stone.clone();
+    material.onBeforeCompile = stone.onBeforeCompile;
+    material.customProgramCacheKey = stone.customProgramCacheKey;
     submerge(material, this.shared, { level: { value: LOWER } });
-    const mesh = new InstancedMesh(createRockGeometry(), material, riverRocks.length);
+    const mesh = new InstancedMesh(wornRock(7), material, riverRocks.length);
     const placer = new Object3D();
     riverRocks.forEach((rock, i) => {
       placer.position.set(rock.x, rock.y, rock.z);
@@ -80,12 +83,13 @@ export class WaterEffects {
   }
 
   /** Pictures the surroundings from the water once, for its reflections. Moving things are not in them. */
-  capture(renderer: WebGLRenderer, hide: Object3D): void {
+  capture(renderer: WebGLRenderer, hide: Object3D, surround: (eye: Vector3) => void): void {
     this.node.visible = hide.visible = false;
     const [near, far] = look.probes.map(([x, z]) => {
       const target = new WebGLCubeRenderTarget(look.reflection, { type: HalfFloatType, generateMipmaps: true, minFilter: LinearMipmapLinearFilter });
       const eye = new CubeCamera(0.1, 90, target);
       eye.position.set(x as number, LOWER + 0.35, z as number);
+      surround(eye.position);
       eye.update(renderer, this.scene);
       return target.texture;
     });
@@ -93,7 +97,8 @@ export class WaterEffects {
     if (near && far) this.surface.setReflections(near, far);
   }
 
-  update(view: CharacterView, camera: PerspectiveCamera, alpha: number, seconds: number, viewHeight: number): void {
+  /** Returns whether the camera is under water. */
+  update(view: CharacterView, camera: PerspectiveCamera, alpha: number, seconds: number, viewHeight: number): boolean {
     this.shared.uTime.value = this.river.time - (1 - alpha) / 60;
     const under = this.placeCamera(camera);
     this.shared.uCameraUnder.value = under ? 1 : 0;
@@ -105,7 +110,7 @@ export class WaterEffects {
     const close = nearest < look.range;
     this.node.visible = close || nearest < 90;
     this.soak(view, seconds);
-    if (!close && this.wet.value === 0) return;
+    if (!close && this.wet.value === 0) return under;
 
     this.body.set(0, 0.26, 0).applyQuaternion(view.attitude).add(view.root);
     this.head.set(0, 0.3, 0.42).applyQuaternion(view.attitude).add(view.root);
@@ -115,6 +120,7 @@ export class WaterEffects {
     this.drifters.update(view, seconds, camera.position, under);
     const pixels = viewHeight / (2 * Math.tan(MathUtils.degToRad(camera.fov) / 2));
     this.particles.update(seconds, pixels, (at) => this.river.read(at.x, at.y - 0.05, at.z)?.surface ?? null, this.scratch);
+    return under;
   }
 
   /** Whether the camera is under water. It is never left cutting the surface in half. */

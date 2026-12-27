@@ -4,21 +4,22 @@ import { CreatureRig } from './character/animation/creatureRig';
 import { CharacterInterpolator } from './character/character';
 import { CharacterMovement } from './character/characterMovement';
 import type { Preferences } from './core/preferences';
+import type { Quality } from './data/forest';
 import { chooseControls } from './input/controls';
 import type { PlayerInput } from './input/playerInput';
 import { PhysicsWorld } from './physics/physicsWorld';
 import { FollowCamera } from './render/followCamera';
 import { addLighting, type Lighting } from './render/lighting';
+import { Forest } from './render/forest/forest';
 import { WaterEffects } from './render/water/waterEffects';
 import { type Interactable, nearestInteractable } from './world/interaction';
 import { createLayout, groundHeight } from './world/layout';
-import { addGrove } from './world/groveScene';
 import { Limb } from './world/limb';
 import { LimbIndex } from './world/limbIndex';
 import { River } from './world/river';
 import { createVines, type Vine } from './world/vine';
 import { VineMesh } from './world/vineMesh';
-import { addTestScene, type TestScene } from './world/testScene';
+import { addCourse, addTestScene, type TestScene } from './world/testScene';
 
 /** Wires the parts together. Each part does its own work. */
 export class Game {
@@ -32,14 +33,17 @@ export class Game {
   private readonly vines: VineMesh;
   private readonly river = new River();
   private readonly water: WaterEffects;
+  private readonly forest: Forest;
   private viewHeight = 1;
   private nearby: Interactable | null = null;
 
   private constructor(physics: PhysicsWorld, limbs: readonly Limb[], vines: readonly Vine[], rig: CreatureRig, private readonly input: PlayerInput, preferences: Preferences) {
     this.lighting = addLighting(this.scene);
     const layout = createLayout();
-    this.world = addTestScene(this.scene, layout);
-    addGrove(this.scene, limbs);
+    this.world = addTestScene(this.scene);
+    this.forest = new Forest(this.scene, layout, limbs, this.world.ground);
+    addCourse(this.scene, layout, this.forest.stone);
+    this.setQuality(preferences.quality);
     const index = new LimbIndex(limbs);
     this.vines = new VineMesh(vines);
     this.scene.add(this.vines.mesh);
@@ -47,7 +51,9 @@ export class Game {
     this.character = new CharacterInterpolator(this.movement);
     this.animator = new CreatureAnimator(rig, physics, index);
     this.scene.add(this.animator.node);
-    this.water = new WaterEffects(this.scene, layout, this.river, this.world.ground, this.animator.node);
+    this.water = new WaterEffects(this.scene, layout, this.river, this.world.ground, this.animator.node, this.forest.stone);
+    this.forest.shadeAll(this.animator.node, 'creature');
+    this.forest.shadeAll(this.scene);
     this.camera = new FollowCamera(physics, preferences);
   }
 
@@ -60,7 +66,11 @@ export class Game {
 
   /** Work that needs the renderer, done once before play. */
   prepare(renderer: WebGLRenderer): void {
-    this.water.capture(renderer, this.animator.node);
+    this.water.capture(renderer, this.animator.node, (eye) => this.forest.surround(eye));
+  }
+
+  setQuality(quality: Quality): void {
+    this.forest.setQuality(quality);
   }
 
   /** @param height of the picture in pixels. */
@@ -85,7 +95,8 @@ export class Game {
     this.vines.update(alpha);
     this.animator.update(view, seconds);
     this.camera.update(this.input.readLook(), view, seconds);
-    this.water.update(view, this.camera.camera, alpha, seconds, this.viewHeight);
+    const under = this.water.update(view, this.camera.camera, alpha, seconds, this.viewHeight);
+    this.forest.update(this.camera.camera, view.position, seconds, under);
     this.lighting.follow(view.position);
     this.input.show(chooseControls(this.movement, this.nearby !== null));
   }

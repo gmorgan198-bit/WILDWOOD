@@ -30,11 +30,10 @@ await Promise.all(jobs.map(async(job)=>{
   const cmd={x:0,y:0,yaw:0,sprint:false,jumpHeld:false,jump:false,act:false,crouch:false,actionHeld:false,crouchHeld:false};
   const input={readMove:(yaw,pressed)=>{const y=cmd.look??job.camYaw??yaw;const s=Math.sin(y),c=Math.cos(y);const i={x:s*cmd.y-c*cmd.x,z:c*cmd.y+s*cmd.x,sprint:cmd.sprint,jumpHeld:cmd.jumpHeld,jumpPressed:cmd.jump,actionPressed:pressed,crouchPressed:cmd.crouch,actionHeld:cmd.actionHeld,crouchHeld:cmd.crouchHeld,stickX:cmd.x,stickY:cmd.y,viewYaw:y};cmd.jump=cmd.crouch=false;return i},
    readAction:()=>{const a=cmd.act;cmd.act=false;return a},readLook:()=>({dragX:0,dragY:0,pinch:1}),show(){}};
-  const g=await Game.create(input,{cameraDistance:2.6,autoFollow:true,lookSensitivity:1,invertLook:false});
+  const g=await Game.create(input,{cameraDistance:2.6,autoFollow:true,lookSensitivity:1,invertLook:false,quality:job.quality??'medium'});
   const m=g.movement; const [w,h]=job.size??[300,300];
   const rend=new T.WebGLRenderer({canvas:document.getElementById('c'),antialias:true,preserveDrawingBuffer:true});
-  rend.setSize(w,h); rend.shadowMap.enabled=true; rend.toneMapping=T.NeutralToneMapping??0;
-  rend.toneMapping=T.ACESFilmicToneMapping; g.prepare(rend); g.resize(w/h,h);
+  rend.setSize(w,h); rend.shadowMap.enabled=true; (await import('/src/render/forest/atmosphere.ts')).installAtmosphere(); rend.toneMapping=T.CustomToneMapping; g.prepare(rend); g.resize(w/h,h);
   const cam=new T.PerspectiveCamera(job.fov??32,w/h,.05,200);
   m.position.set(...job.at); m.yaw=job.yaw; if(job.vel) m.velocity.set(...job.vel); g.camera.yaw=job.camYaw??job.yaw;
   const cols=job.cols??8, n=job.frames, sheet=document.createElement('canvas'); sheet.width=w*cols; sheet.height=h*Math.ceil(n/cols); const x=sheet.getContext('2d');
@@ -68,6 +67,7 @@ await Promise.all(jobs.map(async(job)=>{
       const c=new T.Vector3().copy(m.climber.active?m.climber.centre:m.position).add(new T.Vector3(0,m.climber.active?0:.25,0));
       if(job.view==='game'){cam.copy(g.camera.camera);cam.aspect=w/h;cam.updateProjectionMatrix()}
       else {const [a,e,d]=job.view; const fix=job.fixed; const t=fix?new T.Vector3(...fix):c; cam.position.set(t.x+Math.sin(a)*Math.cos(e)*d,t.y+Math.sin(e)*d,t.z+Math.cos(a)*Math.cos(e)*d); cam.lookAt(t)}
+      if(job.view!=='game') g.forest.update(cam,g.character.view.position,0,false);
       if(g.water&&job.view!=='game') g.water.update(g.character.view,cam,1,0,h);
       rend.render(g.scene,cam);
       const ox=(k%cols)*w,oy=Math.floor(k/cols)*h; x.drawImage(rend.domElement,ox,oy,w,h); x.fillStyle='#fff';x.font='13px sans-serif';x.fillText(f+' '+m.state+' h'+g.animator.grip.holds,ox+5,oy+15); k++;

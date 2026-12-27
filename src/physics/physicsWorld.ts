@@ -1,7 +1,9 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import { Euler, Quaternion, Vector3 } from 'three';
 import { barkRings, createGroundGeometry, createRockGeometry } from '../world/geometry';
+import { giantBlocks } from '../world/giant';
 import type { Limb } from '../world/limb';
+import { SLIM } from '../world/slim';
 import { SWING_FRAME, TRUNK, type WorldLayout } from '../world/layout';
 
 const DOWN = { x: 0, y: -1, z: 0 };
@@ -117,10 +119,24 @@ function addColliders(world: RAPIER.World, layout: WorldLayout): number {
   ));
 
   for (const tree of layout.trees) {
+    if (layout.river) {
+      // Tapered like the drawn trunk, all the way up.
+      const ring = (up: number, radius: number): number[] => Array.from({ length: 10 }, (_, i) => {
+        const angle = (i / 10) * Math.PI * 2;
+        return [Math.sin(angle) * radius * tree.scale, up * tree.scale, Math.cos(angle) * radius * tree.scale];
+      }).flat();
+      add(RAPIER.ColliderDesc.convexHull(new Float32Array([...ring(-0.2, SLIM.radius), ...ring(SLIM.height, SLIM.radius * 0.2)])), tree.x, tree.y, tree.z);
+      continue;
+    }
     // A plain cylinder at the trunk's lower girth: simple and predictable.
     const half = (TRUNK.height / 2) * tree.scale;
     const radius = ((TRUNK.bottom + TRUNK.top) / 2 + 0.05) * tree.scale;
     add(RAPIER.ColliderDesc.cylinder(half, radius), tree.x, tree.y + half - 0.1, tree.z);
+  }
+
+  for (const giant of layout.giants) {
+    const turn = new Quaternion().setFromEuler(new Euler(0, giant.yaw, 0));
+    for (const block of giantBlocks(giant.radius, giant.tall)) add(RAPIER.ColliderDesc.convexHull(block), giant.x, giant.y, giant.z, turn);
   }
 
   const rockPoints = createRockGeometry().getAttribute('position').array;

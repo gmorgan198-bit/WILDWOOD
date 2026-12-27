@@ -196,7 +196,7 @@ export function createRiverSurface(shared: WaterUniforms): RiverSurface {
         float edge = smoothstep(0.0, 0.05, vDepth);
         #ifdef USE_FOG
           float haze = (1.0 - exp(-fogDensity * fogDensity * vFogDepth * vFogDepth));
-          color = mix(color, fogColor * alpha, haze);
+          color = mix(color, hazeTint() * alpha, haze);
         #endif
         // Blending wants the colour on its own, not already thinned.
         gl_FragColor = vec4(color / max(alpha, 0.001), alpha * edge);

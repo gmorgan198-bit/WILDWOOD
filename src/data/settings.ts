@@ -8,7 +8,6 @@ export const loopSettings = {
 } as const;
 
 export const renderSettings = {
-  maxPixelRatio: 1.5,
   antialias: true,
   shadowMapSize: 2048,
   /** Half-width of the area around the origin that receives shadows, in metres. */

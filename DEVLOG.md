@@ -6,7 +6,9 @@ Stage 3A (trunks) and 3B (on branches) are approved. 3C (under branches) is park
 Stage 4 (gliding and vine swinging) is live and works on the phone. Easier vine catching and a longer glide, from phone
 feedback, are live and waiting for a second look.
 Stage 5 (water and swimming) is live (27 Dec 10:15).
-Controls overhaul and tail-driven swimming are built and checked here, not merged. They wait for approval and a phone test.
+Controls overhaul and tail-driven swimming are live (27 Dec 12:31), waiting for phone feedback.
+Stage 6 (forest) is in three parts. 6A, the look and the forest floor, is built and checked here, not merged.
+6B (canopy and linked routes) and 6C (wildlife, particles, then day and night) follow, each after approval.
 
 ## Done
 - M1 foundation: Vite, strict TypeScript, three.js, GitHub Pages deploy.
@@ -38,9 +40,18 @@ Controls overhaul and tail-driven swimming are built and checked here, not merge
 - Controls overhaul: three button places instead of four buttons, shown only when useful, with pictures
   and labels. Running is a push past the stick's outer ring. One menu button for settings and fullscreen.
 - Swimming by tail: under water a wave up and down the body, at the surface slow sweeps from side to side.
+- Stage 6A: 90 great trees with buttressed, mossy feet and roots, 99 slender conifers, ferns, shrubs, sorrel,
+  worn rocks, fallen trunks, trails, mossy banks and cliff, low sun with haze, sunbeams and leaf shade, wind,
+  and plants that lean away from the creature. A Detail setting: Low, Medium, High.
 - Fixed from 3B: landing on a branch while facing the trunk could slide the creature metres along it.
 
 ## Decisions
+- The forest is data in `src/data/forest.ts`; `src/world/forest.ts` places it; `src/render/forest/` draws it.
+  All textures are drawn in code at start-up. There is no real bloom: haze glows towards the sun instead.
+- Trunk shadows for the whole wood are one map worked out at the start, as the sun is still. Only things near
+  the creature cast live shadows. Day and night (6C) will need that map redone as the sun moves.
+- Plants and trees are drawn by squares of ground in view, with simpler shapes far off (`scatter.ts`).
+- `scripts/check-forest.mjs` checks trails, tree and log collision. It runs in `check:movement`.
 - Gliding is lift, drag and gravity acting on speed. The player only sets body angles, so height
   is always paid for. Guidance towards a branch or vine bends the path but never adds speed.
 - A small jump or a plain drop never opens the membranes, nor does a jump with a branch just ahead.
@@ -96,34 +107,34 @@ Controls overhaul and tail-driven swimming are built and checked here, not merge
 - Membranes are computed from the skeleton, not skinned (see the design doc).
 - Sprint is a toggle that ends when the stick is released.
 - Blender is a build tool only. It is not needed to run the game.
-- No service worker until late. Pixel ratio capped at 1.5. No post-processing.
+- No service worker until late. Pixel ratio capped by the Detail setting: 1, 1.5 or 2. No post-processing.
 - The repository is public: only commit assets whose licence allows
   redistribution, and log them in `ASSETS.md`.
 
 ## Known issues
 - One phone reading so far, standing still near the start, before Stage 4: 60 fps, worst frame
   16.7 ms, 26 draw calls, 138k triangles. Not yet measured: moving, Stage 4, heat after 10 minutes.
-- Water has not been measured on the phone. Here it is 24 to 36 draw calls and under 265k triangles.
+- Water and the new forest have not been measured on the phone. Here Medium is up to 53 draw calls and about
+  370k triangles, High about 390k. Start-up does more work than before.
+- The ramps, blocks and swing of the test course are still there, in stone, until 6B.
+- Great and slender trees are solid but cannot be climbed yet. Small roots are not solid.
 - Rare snap of about 33 degrees in one frame climbing at one treetop (11.4 m). It was already live, and
   the random play in the checks only meets it with other seeds. Left alone, as climbing is approved.
 - Reflections do not show the creature or other moving things.
 - There is no breath limit yet, and the creature does not shake itself dry.
-- The river banks, rocks and cliff are placeholders, like the trees.
 - First download is about 3 MB, mostly Rapier's embedded engine.
 - Frame rate is uncapped. Decide on a cap after the phone test.
 - A leap off a trunk that is steered more than half a turn in the air can flip over in one
   frame. It was already in 3A, so it is left alone until approved. Jumps off branches are fixed.
 - The tail can still brush up to 5 cm into bark when climbing down onto a branch.
-- Only the grove and glade trees can be climbed. Collision on the others does not match
-  their tapered trunks.
 - A vine can cross close to the camera for a moment as the creature passes it.
 - In a big swing while climbing the vine, the paws can sit up to 6 cm off their grip.
 - Hanging under branches is 3C. Climbing straight up still stops beneath one.
 - Tree crowns have no collision, so the camera can pass through leaves.
 
 ## Next
-1. Approve the controls and swimming, then test on the phone: thumb reach, running by stick, and fps
-   mid-river, at the waterfall and under water, and heat after 10 minutes.
+1. Approve 6A, then test on the phone: the look, start-up time, fps running through the trees and at the river
+   on each Detail setting, heat after 10 minutes, and the controls and swimming. Then 6B.
 2. Approve the Stage 4 changes on the phone, and decide whether to fix the trunk leap flip.
 3. 3C, under branches: hang, move upside down, pull up, drop to a lower branch.
 4. Later: a faster gallop, perhaps 15 to 25 m/s, which needs a bigger world.

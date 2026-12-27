@@ -2,6 +2,7 @@ import { MathUtils } from 'three';
 import { CLEARINGS, createGlade, VINES } from './glade';
 import { createGrove, GROVE } from './grove';
 import { LOWER, RIVER_ROCKS } from '../data/river';
+import { type Giant, plantGiants } from './forest';
 import type { LimbData } from './limb';
 import { nearRiver, shapeGround } from './river';
 import type { VineData } from './vine';
@@ -15,7 +16,7 @@ export interface Rock { x: number; y: number; z: number; size: [number, number, 
 export interface Block { position: [number, number, number]; size: [number, number, number]; pitch: number }
 export interface Log { position: [number, number, number]; radius: number; length: number; yaw: number }
 
-export interface WorldLayout { river: boolean; trees: Tree[]; rocks: Rock[]; riverRocks: Rock[]; blocks: Block[]; logs: Log[]; limbs: LimbData[]; vines: readonly VineData[] }
+export interface WorldLayout { river: boolean; trees: Tree[]; giants: Giant[]; rocks: Rock[]; riverRocks: Rock[]; blocks: Block[]; logs: Log[]; limbs: LimbData[]; vines: readonly VineData[] }
 
 export const GROUND_SIZE = 160;
 export const GROUND_SEGMENTS = 120;
@@ -24,6 +25,14 @@ export const TRUNK = { height: 5, bottom: 0.34, top: 0.16 } as const;
 export const SWING_FRAME = { x: -3.5, z: -4 } as const;
 
 const WORLD_RADIUS = 58;
+/** Old trees come down across the forest floor, to run along or jump. */
+const FALLEN = [
+  { x: 9.6, z: 15.8, radius: 0.42, length: 5.4, yaw: 0.9 },
+  { x: -6.6, z: 11.5, radius: 0.55, length: 6.5, yaw: -0.35 },
+  { x: -12.5, z: -9.5, radius: 0.5, length: 6, yaw: 0.2 },
+  { x: 14.5, z: 31.5, radius: 0.6, length: 7, yaw: -0.8 },
+  { x: -17.5, z: -7, radius: 0.45, length: 5, yaw: 1.2 },
+] as const;
 
 /** The rolling ground before the river was cut into it. */
 export function rollingHeight(x: number, z: number): number {
@@ -81,10 +90,14 @@ export function createLayout(river = true): WorldLayout {
   const outside = ({ x, z }: { x: number; z: number }): boolean =>
     [GROVE, ...CLEARINGS].every((clearing) => Math.hypot(x - clearing.x, z - clearing.z) > clearing.radius)
     && !(river && nearRiver(x, z, 3));
+  const giants = river ? plantGiants(seededRandom(19), groundHeight) : [];
+  // Slender trees fill in between the great ones, but never through them.
+  const apart = ({ x, z }: { x: number; z: number }): boolean => giants.every((giant) => Math.hypot(x - giant.x, z - giant.z) > giant.radius * 2 + 0.8);
   return {
     river,
-    trees: trees.filter(outside),
-    rocks: rocks.filter(outside),
+    trees: trees.filter((tree) => outside(tree) && apart(tree)),
+    giants,
+    rocks: rocks.filter((rock) => outside(rock) && apart(rock)),
     riverRocks: (river ? RIVER_ROCKS : []).map(({ x, z, up, size, turn }): Rock => ({ x, y: LOWER + up, z, size, turn: [turn * 0.4, turn, turn * 0.3] })),
     limbs: [...createGrove(groundHeight), ...createGlade(groundHeight)],
     vines: VINES,
@@ -92,12 +105,16 @@ export function createLayout(river = true): WorldLayout {
     logs: [
       { position: [2.5, 0.16, 4.5], radius: 0.18, length: 3, yaw: 0.3 },
       { position: [-3, groundHeight(-3, 5) + 0.24, 5], radius: 0.27, length: 3.6, yaw: -0.5 },
+      ...(river ? FALLEN : []).map(({ x, z, radius, length, yaw }): Log => ({
+        // Lies at the height of the ground under its middle, sunk in a little.
+        position: [x, groundHeight(x, z) + radius * 0.72, z], radius, length, yaw,
+      })),
     ],
   };
 }
 
 /** Mulberry32: the same layout every load, so measurements are comparable. */
-function seededRandom(seed: number): () => number {
+export function seededRandom(seed: number): () => number {
   let state = seed;
   return () => {
     state = (state + 0x6d2b79f5) | 0;

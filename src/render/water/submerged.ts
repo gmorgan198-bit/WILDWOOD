@@ -1,4 +1,5 @@
-import { type IUniform, type MeshStandardMaterial, type Texture, Vector3 } from 'three';
+import { type IUniform, type MeshStandardMaterial, type Texture } from 'three';
+import { SUN } from '../../data/forest';
 import { waterLook as look } from '../../data/water';
 
 /** Values every water shader shares. Changing one here changes it everywhere. */
@@ -32,6 +33,7 @@ export interface SubmergeOptions {
 export function submerge(material: MeshStandardMaterial, shared: WaterUniforms, options: SubmergeOptions = {}): void {
   const { level, bed, wet } = options;
   const before = material.onBeforeCompile;
+  const key = material.customProgramCacheKey();
   material.onBeforeCompile = (shader, renderer) => {
     before.call(material, shader, renderer);
     Object.assign(shader.uniforms, { uWaterMap: shared.uWaterMap, uTime: shared.uTime, uCameraUnder: shared.uCameraUnder });
@@ -69,7 +71,7 @@ export function submerge(material: MeshStandardMaterial, shared: WaterUniforms, 
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.115, 0.098, 0.07) * (0.45 + pebble * 1.15), bedded);
         // Bare rock where it is too steep for soil.
         float strata = texture2D(uWaterMap, vec2(vWaterAt.z + vWaterAt.x, vWaterAt.y * 2.3) * 0.22).b;
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.21, 0.205, 0.18) * (0.35 + strata * 1.2), smoothstep(0.78, 0.55, vFlat));
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.2, 0.19, 0.16) * (0.65 + strata * 0.5), smoothstep(0.78, 0.55, vFlat));
         float damp = smoothstep(-0.24, -0.03, waterDeep + (shoreNoise - 0.5) * 0.12);
         diffuseColor.rgb *= 1.0 - 0.42 * damp;
         roughnessFactor = mix(roughnessFactor, 0.5, damp);` : ''}
@@ -92,9 +94,9 @@ export function submerge(material: MeshStandardMaterial, shared: WaterUniforms, 
         }
         #include <opaque_fragment>`);
   };
-  material.customProgramCacheKey = () => `submerged ${Boolean(level)} ${Boolean(bed)} ${Boolean(wet)} ${before.toString().length}`;
+  material.customProgramCacheKey = () => `submerged ${Boolean(level)} ${Boolean(bed)} ${Boolean(wet)} ${key}`;
   material.needsUpdate = true;
 }
 
 export const dryLevel = NO_WATER;
-export const sunward = new Vector3(14, 20, 9).normalize();
+export const sunward = SUN.clone().normalize();
