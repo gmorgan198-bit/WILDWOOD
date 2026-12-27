@@ -385,8 +385,8 @@ CLIMB = {
     # One paw moves at a time: hind, then the forepaw on the same side.
     "climb": dict(frames=26, duty=0.70, travel=0.270, across=0.0, lift=0.034, hind=(0.00, 0.50), fore=(0.25, 0.75)),
     "climbDown": dict(frames=26, duty=0.70, travel=-0.225, across=0.0, lift=0.030, hind=(0.00, 0.50), fore=(0.25, 0.75)),
-    "climbLeft": dict(frames=26, duty=0.70, travel=0.0, across=0.110, lift=0.030, hind=(0.00, 0.50), fore=(0.25, 0.75)),
-    "climbRight": dict(frames=26, duty=0.70, travel=0.0, across=-0.110, lift=0.030, hind=(0.00, 0.50), fore=(0.25, 0.75)),
+    "climbLeft": dict(frames=26, duty=0.70, travel=0.0, across=0.190, lift=0.036, hind=(0.00, 0.50), fore=(0.25, 0.75)),
+    "climbRight": dict(frames=26, duty=0.70, travel=0.0, across=-0.190, lift=0.036, hind=(0.00, 0.50), fore=(0.25, 0.75)),
     # A leopard's bounding rush: both forepaws snatch, then both hind legs drive.
     "scramble": dict(frames=14, duty=0.52, travel=0.360, across=0.0, lift=0.050, hind=(0.00, 0.07), fore=(0.46, 0.55)),
 }
@@ -430,7 +430,9 @@ def climbing(rig, t, name):
     pull, drive = fore_load[0] - fore_load[1], hind_load[0] - hind_load[1]
     along, across = abs(way), np.sign(g["across"])
     # Surges as each hind leg pushes, and leans over the leg that is pushing.
-    rig.move("hips", 0.012 * drive * along, HUG + 0.006 * np.cos(2 * a) - 0.004 * along, 0.010 * np.sin(2 * a - 0.6) * way)
+    # Going round, each half reaches out, then the other half gathers in. The body flows after the reach.
+    sway = 0.022 * np.sin(a - 2.2) * across if across else 0.0
+    rig.move("hips", 0.012 * drive * along + sway, HUG + 0.006 * np.cos(2 * a) - 0.004 * along, 0.010 * np.sin(2 * a - 0.6) * way)
     rig.turn("hips", yaw=-7 * drive * along, roll=-4 * drive, pitch=-3)
     rig.spine(3 + 2.5 * np.sin(2 * a), yaw=13 * pull * along + 7 * across, roll=4 * pull)
     # Looks where it is going: up, over a shoulder when backing down, or round the trunk.

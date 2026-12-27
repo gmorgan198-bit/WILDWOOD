@@ -144,14 +144,20 @@ export class BranchWalker {
       const time = seconds + scrabble * Math.max(low, side / (radius + beside) - 0.4);
       const place = MathUtils.clamp(along + way * speedKept * time * 0.45 * (1 - low * 0.75), this.nearEnd(facing), this.tipEnd(facing));
       const speed = Math.min(Math.abs(way) * speedKept * (1 - low), this.safeSpeed(place, facing));
+      const outward = beyond.clone();
       // From beside the branch it scrambles out and over; from above it sinks a little.
       const bulge = beyond.multiplyScalar(low * 0.1).setY(-0.02 + low * 0.08);
-      this.begin(this.clearPlace(place, facing), facing, speed, (to) => {
-        const endVelocity = this.forward.set(0, 0, 1).applyQuaternion(to.attitude).multiplyScalar(speed);
-        // Sinks onto its legs by a set depth, however fast it came down.
-        const absorb = Math.min(time, (sink * 6.75) / Math.max(-velocity.y, 0.1));
-        return glide('settle', limb, time, from, to, { velocity, absorb, endVelocity, bulge, turning: [0, 0.9] });
-      });
+      const start = this.clearPlace(place, facing);
+      // Coming in fast from the side would carry the body into the bark, so then it swings out wider.
+      for (const wider of [0, 0.05, 0.1, 0.15, 0.2]) {
+        this.begin(start, facing, speed, (to) => {
+          const endVelocity = this.forward.set(0, 0, 1).applyQuaternion(to.attitude).multiplyScalar(speed);
+          // Sinks onto its legs by a set depth, however fast it came down.
+          const absorb = Math.min(time, (sink * 6.75) / Math.max(-velocity.y, 0.1));
+          return glide('settle', limb, time, from, to, { velocity, absorb, endVelocity, bulge: bulge.clone().addScaledVector(outward, wider), turning: [0, 0.9] });
+        });
+        if (this.closest(limb) > config.land.clear) break;
+      }
       return true;
     }
     return false;
@@ -167,6 +173,17 @@ export class BranchWalker {
       }
     }
     return true;
+  }
+
+  /** Nearest the middle of the body comes to a limb during the planned move. */
+  private closest(limb: Limb): number {
+    const path = pose();
+    let nearest = Infinity;
+    for (let t = 0.05; t < 1; t += 0.05) {
+      this.move?.at(t, path);
+      nearest = Math.min(nearest, limb.gap(path.centre));
+    }
+    return nearest;
   }
 
   private enter(limb: Limb): void {

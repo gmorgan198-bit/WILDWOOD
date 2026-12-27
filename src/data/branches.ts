@@ -57,6 +57,8 @@ export const branchConfig = {
     /** How far to the side of the bark, and how far below the top, a landing still holds. */
     beside: 0.15, below: 0.32,
     seconds: 0.3, scrabble: 0.3, speedKept: 0.8,
+    /** The middle of the body stays this far out of the bark. */
+    clear: 0.06,
     /** Deepest the body sinks as the legs take the landing. */
     sink: 0.08,
   },
