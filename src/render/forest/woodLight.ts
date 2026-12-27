@@ -37,7 +37,8 @@ const real = (n: number): string => n.toFixed(4);
 const vec3 = (v: readonly number[]): string => `vec3(${v.map(real).join(', ')})`;
 const slant = `vec2(${real(SUN.x / SUN.y)}, ${real(SUN.z / SUN.y)})`;
 
-const sunlight = (taps: number): string => /* glsl */ `
+/** Shader code for the sun at a place. More taps make softer edges. */
+export const sunlight = (taps: number): string => /* glsl */ `
   uniform sampler2D uShade, uNoise, uFloor;
   uniform float uWind;
   vec3 woodAt;

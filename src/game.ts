@@ -86,6 +86,7 @@ export class Game {
   resize(aspect: number, height: number): void {
     this.viewHeight = height;
     this.camera.resize(aspect);
+    this.forest.resize(height);
   }
 
   step(seconds: number): void {
