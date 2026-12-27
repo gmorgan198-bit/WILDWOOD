@@ -1,6 +1,7 @@
 import type { WebGLRenderer } from 'three';
 import type { CharacterView } from '../character/character';
 import { budget } from '../data/settings';
+import { version } from '../ui/updateNotice';
 
 const REFRESH_MS = 250;
 
@@ -43,6 +44,7 @@ export class DebugOverlay {
       `velocity   ${speed.toFixed(1)} m/s, up ${verticalSpeed.toFixed(1)}`,
       `grounded   ${grounded ? `yes, slope ${slope}°` : 'no'}`,
       `state      ${state}`,
+      `version    ${version}`,
     ].join('\n');
     this.frames = 0;
     this.elapsedMs = 0;

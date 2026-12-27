@@ -42,6 +42,8 @@ feedback, are waiting for a second look.
   vine it is flying at and reaches out for it. Steering away or holding Dive passes it by.
 - After phone feedback the glide sinks about a third slower: 3.9 m forward for each 1 m down.
 - The full control and button overhaul waits until swimming has added its controls.
+- Each build has a version, shown in the overlay. The page compares it with the site's
+  `version.json` and offers a reload when it is old, because phones bring back old pages.
 - `scripts/check-air.mjs` checks flight energy, pendulum period and every challenge by inputs alone.
   It runs as part of `check:movement`. Film jobs are in `scripts/film-air-jobs.json`.
 - On a branch the creature is always on top, facing out or in, and never tips off by walking.
