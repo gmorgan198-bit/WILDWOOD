@@ -33,7 +33,7 @@ export function createLeafPicture(): CanvasTexture {
   const [source, pen] = canvas(SIZE);
   const random = seededRandom(23);
   const between = (from: number, to: number): number => lerp(from, to, random());
-  const green = (light: number, warm = 0): string => `hsl(${between(75, 97) - warm * 28} ${between(38, 52)}% ${light}%)`;
+  const green = (light: number, warm = 0): string => `hsl(${between(82, 106) - warm * 32} ${between(46, 62)}% ${light}%)`;
   /** A pointed leaf from one place to another, with a paler rib. */
   const leaf = (x: number, y: number, angle: number, long: number, wide: number, light: number, warm = 0): void => {
     pen.save();
@@ -176,7 +176,7 @@ export function createLitterPicture(): CanvasTexture {
     const layer = i / 5200;
     const leafy = random() < 0.1;
     const long = leafy ? between(5, 9) : between(8, 26);
-    pen.strokeStyle = pen.fillStyle = `hsl(${between(7, 25)} ${between(34, 56)}% ${lerp(11, 25, layer) * between(0.7, 1.35)}%)`;
+    pen.strokeStyle = pen.fillStyle = `hsl(${between(8, 27)} ${between(44, 66)}% ${lerp(11, 25, layer) * between(0.7, 1.35)}%)`;
     pen.lineWidth = between(1, 2.5);
     const [dx, dy] = [Math.cos(turn) * long, Math.sin(turn) * long];
     for (const ox of [-size, 0, size]) {
@@ -226,9 +226,9 @@ export function createBarkPictures(): BarkPictures {
       const light = 0.2 + high * 0.8;
       const i = (y * size + x) * 4;
       // Red-brown, greyer where weathered.
-      colour[i] = lerp(150, 126, patch) * light * lerp(0.75, 1.1, fibre);
-      colour[i + 1] = lerp(94, 98, patch) * light * lerp(0.72, 1.08, fibre);
-      colour[i + 2] = lerp(66, 80, patch) * light * lerp(0.7, 1.06, fibre);
+      colour[i] = lerp(162, 136, patch) * light * lerp(0.75, 1.1, fibre);
+      colour[i + 1] = lerp(89, 96, patch) * light * lerp(0.72, 1.08, fibre);
+      colour[i + 2] = lerp(56, 71, patch) * light * lerp(0.7, 1.06, fibre);
       colour[i + 3] = 255;
       height.fill(high * 255, i, i + 4);
     }

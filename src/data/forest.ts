@@ -24,12 +24,14 @@ export const forestConfig = {
   ],
   trailWidth: 0.9,
   plants: { ferns: 10500, shrubs: 1000, sorrel: 9500 },
-  haze: { colour: 0x63796c, density: 0.0225, glow: [1, 0.9, 0.66], glowStrength: 0.42 },
-  sky: { zenith: [0.34, 0.46, 0.5], trees: [0.05, 0.075, 0.06] },
-  light: { sun: 0xffe2b0, strength: 6.4, sky: 0xbccdc6, earth: 0x55542f, fill: 2.6 },
-  moss: { dark: [0.022, 0.034, 0.006], bright: [0.088, 0.112, 0.014] },
+  haze: { colour: 0x4d7688, density: 0.0195, glow: [1, 0.76, 0.4], glowStrength: 0.62 },
+  sky: { zenith: [0.13, 0.4, 0.88], trees: [0.035, 0.07, 0.045] },
+  light: { sun: 0xffd694, strength: 7, sky: 0xaecbd6, earth: 0x6b552a, fill: 2.35 },
+  moss: { dark: [0.018, 0.036, 0.005], bright: [0.074, 0.142, 0.012] },
   wind: { sway: 1, gust: 0.55 },
-  shafts: { spacing: 7.5, length: 15, width: [0.7, 2.1], strength: 0.1 },
+  shafts: { spacing: 7.5, length: 15, width: [0.7, 2.1], strength: 0.11, colour: [1, 0.82, 0.5] },
+  /** The last touch on every colour. `muted` is how much more colour dull things get than bright ones. */
+  grade: { colour: 1.06, muted: 0.16, contrast: 0.1, shade: [0.96, 1, 0.99], glow: [1.06, 1, 0.9] },
 } as const;
 
 export type Quality = 'low' | 'medium' | 'high';

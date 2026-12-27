@@ -53,9 +53,13 @@ export function installAtmosphere(): void {
     vec3 CustomToneMapping(vec3 color) {
       color = ACESFilmicToneMapping(color);
       float light = dot(color, vec3(0.2126, 0.7152, 0.0722));
-      // Cool, deep shadows and warm highlights, held back a little from full colour.
-      color = mix(vec3(light), color, 0.94);
-      return color * mix(vec3(0.9, 1.0, 1.04), vec3(1.04, 1.0, 0.94), smoothstep(0.0, 0.5, light));
+      // Dull colours gain the most, so nothing already bright turns garish.
+      float most = max(color.r, max(color.g, color.b)), least = min(color.r, min(color.g, color.b));
+      float dull = 1.0 - (most - least) / max(most, 0.001);
+      color = max(mix(vec3(light), color, ${real(config.grade.colour)} + ${real(config.grade.muted)} * dull), 0.0);
+      // Deeper shade, then cool shadows and golden highlights.
+      color *= mix(1.0, smoothstep(-0.12, 0.32, light), ${real(config.grade.contrast)} * 2.0);
+      return color * mix(${vec3(config.grade.shade)}, ${vec3(config.grade.glow)}, smoothstep(0.0, 0.45, light));
     }`);
 }
 
@@ -82,7 +86,7 @@ export function createSky(wood: WoodUniforms): Mesh {
         vec3 along = normalize(vAlong);
         vec3 sun = ${vec3(sunward.toArray())};
         float air = 1.0 - smoothstep(0.08, 0.12, fogDensity);
-        vec3 color = mix(hazeTint(), ${vec3(config.sky.zenith)}, smoothstep(0.12, 0.75, along.y) * 0.75 * air);
+        vec3 color = mix(hazeTint(), ${vec3(config.sky.zenith)}, smoothstep(0.0, 0.42, along.y) * 0.85 * air);
         // The wood goes on: far trunks, and leaves closing overhead with gaps between.
         float round = atan(along.z, along.x) / 6.28318;
         float posts = texture2D(uNoise, vec2(round * 3.0, 0.31 + along.y * 0.02)).g * 0.6 + texture2D(uNoise, vec2(round * 7.0, 0.77)).g * 0.4;
@@ -96,7 +100,7 @@ export function createSky(wood: WoodUniforms): Mesh {
         float far = length(off), turn = atan(off.y, off.x);
         float rays = pow(abs(cos(turn * 4.0 + 0.4)), 26.0) + 0.6 * pow(abs(cos(turn * 7.0 + 1.1)), 40.0);
         float star = exp(-far * 38.0) * 5.0 + rays * exp(-far * 13.0) * 0.9 + exp(-far * 7.0) * 0.5;
-        color += vec3(1.0, 0.93, 0.78) * star * air * step(0.0, dot(along, sun));
+        color += vec3(1.0, 0.86, 0.6) * star * air * step(0.0, dot(along, sun));
         gl_FragColor = vec4(color, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -163,7 +167,7 @@ export function createShafts(wood: WoodUniforms): Mesh {
         float soft = 1.0 - vPart.x * vPart.x;
         float streak = 0.75 + 0.25 * sin(vPart.x * 9.0 + vBright * 90.0);
         float ends = smoothstep(0.0, 0.25, vPart.y) * (1.0 - smoothstep(0.55, 1.0, vPart.y));
-        gl_FragColor = vec4(vec3(1.0, 0.92, 0.72) * vBright * soft * soft * streak * ends * clear * clear, 1.0);
+        gl_FragColor = vec4(${vec3(config.shafts.colour)} * vBright * soft * soft * streak * ends * clear * clear, 1.0);
         #include <colorspace_fragment>
       }`,
   });
