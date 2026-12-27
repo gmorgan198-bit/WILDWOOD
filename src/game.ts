@@ -19,7 +19,7 @@ import { LimbIndex } from './world/limbIndex';
 import { River } from './world/river';
 import { createVines, type Vine } from './world/vine';
 import { VineMesh } from './world/vineMesh';
-import { addCourse, addTestScene, type TestScene } from './world/testScene';
+import { addGround, addSwing, type Moving } from './render/swing';
 
 /** Wires the parts together. Each part does its own work. */
 export class Game {
@@ -28,7 +28,7 @@ export class Game {
   readonly character: CharacterInterpolator;
   private readonly movement: CharacterMovement;
   private readonly lighting: Lighting;
-  private readonly world: TestScene;
+  private readonly world: Moving;
   private readonly animator: CreatureAnimator;
   private readonly vines: VineMesh;
   private readonly river = new River();
@@ -40,9 +40,9 @@ export class Game {
   private constructor(physics: PhysicsWorld, limbs: readonly Limb[], vines: readonly Vine[], rig: CreatureRig, private readonly input: PlayerInput, preferences: Preferences) {
     this.lighting = addLighting(this.scene);
     const layout = createLayout();
-    this.world = addTestScene(this.scene);
-    this.forest = new Forest(this.scene, layout, limbs, this.world.ground);
-    addCourse(this.scene, layout, this.forest.stone);
+    const ground = addGround(this.scene);
+    this.forest = new Forest(this.scene, layout, limbs, ground);
+    this.world = addSwing(this.scene, this.forest.wood, this.forest.stone);
     this.setQuality(preferences.quality);
     const index = new LimbIndex(limbs);
     this.vines = new VineMesh(vines);
@@ -51,7 +51,7 @@ export class Game {
     this.character = new CharacterInterpolator(this.movement);
     this.animator = new CreatureAnimator(rig, physics, index);
     this.scene.add(this.animator.node);
-    this.water = new WaterEffects(this.scene, layout, this.river, this.world.ground, this.animator.node, this.forest.stone);
+    this.water = new WaterEffects(this.scene, layout, this.river, ground, this.animator.node, this.forest.stone);
     this.forest.shadeAll(this.animator.node, 'creature');
     this.forest.shadeAll(this.scene);
     this.camera = new FollowCamera(physics, preferences);

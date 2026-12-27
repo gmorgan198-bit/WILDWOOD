@@ -222,18 +222,17 @@ export function conifer(boughs: number, bends: number, from: number, top: number
       part: 'bough', from: 'left', root, yaw, pitch: lerp(0.1, 0.5, t), droop: lerp(0.75, 0.45, random()), long, wide: long * 0.62,
       roll: (random() - 0.5) * 0.7, bends, shade: [0.4, 1], flex: 0.03 * long,
     });
+    // The lowest carry curtains of moss, hung from the stem itself.
+    if (i < moss) {
+      const lift = lerp(0.1, 0.5, t) - 0.1;
+      const hook = root.clone().addScaledVector(new Vector3(Math.sin(yaw) * Math.cos(lift), Math.sin(lift), Math.cos(yaw) * Math.cos(lift)), long * 0.22);
+      addCard(made, { part: 'hanging', from: 'top', root: hook, yaw: yaw + 1.57, pitch: -1.45, droop: 0.1, long: lerp(0.5, 1.3, random()) * Math.min(reach / 3, 1), wide: long * 0.24, bends: 1, shade: [0.8, 1], flex: 0.05 });
+    }
     // Twigs hang below it, so it has body from the side too.
     addCard(made, {
       part: 'bough', from: 'left', root: root.clone().setY(up - long * 0.1), yaw: yaw + 0.12, pitch: lerp(0, 0.4, t), droop: 0.6, long: long * 0.85, wide: long * 0.5,
       roll: 1.15 + random() * 0.5, bends: 1, shade: [0.3, 0.75], flex: 0.03 * long,
     });
-  }
-  // Bare lower branches carry curtains of moss.
-  for (let i = 0; i < moss; i++) {
-    const [yaw, up, far] = [random() * 7, lerp(from * 0.35, from * 1.05, random()), lerp(0.1, 0.5, random()) * reach];
-    const root = new Vector3(Math.sin(yaw), 0, Math.cos(yaw)).multiplyScalar(trunk(up) + far).setY(up);
-    addCard(made, { part: 'hanging', from: 'top', root, yaw: yaw + 1.57, pitch: -1.45, droop: 0.1, long: lerp(0.5, 1.3, random()) * Math.min(reach / 3, 1), wide: lerp(0.25, 0.5, random()), bends: 1, shade: [0.8, 1], flex: 0.05 });
-    addCard(made, { part: 'bough', from: 'left', root: root.clone().setY(up - 0.05), yaw, pitch: 0.1, droop: 0.4, long: far * 1.2 + 0.3, wide: far, bends: 1, shade: [0.5, 0.9], flex: 0.03 });
   }
   return made.done(true);
 }
@@ -297,7 +296,7 @@ export function wornRock(detail: number): BufferGeometry {
 
 /** Fallen trunks as one mesh, lying where they collide. */
 export function fallenLogs(logs: readonly Log[]): BufferGeometry {
-  return mergeGeometries(logs.map(({ position, radius, length, yaw }) => {
+  return mergeGeometries(logs.map(({ position, radius, length, yaw, pitch = 0 }) => {
     const made = new Builder();
     const [at, normal] = [new Vector3(), new Vector3()];
     const [sides, rows] = [18, Math.ceil(length / 0.6)];
@@ -319,7 +318,7 @@ export function fallenLogs(logs: readonly Log[]): BufferGeometry {
         if (i) made.triangle(middle, middle + (end > 0 ? i : i + 1), middle + (end > 0 ? i + 1 : i));
       }
     }
-    return made.done(false).rotateY(yaw).translate(...position);
+    return made.done(false).rotateZ(pitch).rotateY(yaw).translate(...position);
   }));
 }
 

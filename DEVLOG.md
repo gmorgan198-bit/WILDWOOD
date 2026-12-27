@@ -7,8 +7,9 @@ Stage 4 (gliding and vine swinging) is live and works on the phone. Easier vine 
 feedback, are live and waiting for a second look.
 Stage 5 (water and swimming) is live (27 Dec 10:15).
 Controls overhaul and tail-driven swimming are live (27 Dec 12:31), waiting for phone feedback.
-Stage 6 (forest) is in three parts. 6A, the look and the forest floor, is built and checked here, not merged.
-6B (canopy and linked routes) and 6C (wildlife, particles, then day and night) follow, each after approval.
+Stage 6 (forest) is in three parts. 6A, the look and the forest floor, is live (27 Dec 13:18) and runs smoothly on
+the phone on High. 6B, the canopy and linked routes, is built and checked here, not merged.
+6C (wildlife, particles, then day and night) follows after approval.
 
 ## Done
 - M1 foundation: Vite, strict TypeScript, three.js, GitHub Pages deploy.
@@ -43,6 +44,9 @@ Stage 6 (forest) is in three parts. 6A, the look and the forest floor, is built 
 - Stage 6A: 90 great trees with buttressed, mossy feet and roots, 99 slender conifers, ferns, shrubs, sorrel,
   worn rocks, fallen trunks, trails, mossy banks and cliff, low sun with haze, sunbeams and leaf shade, wind,
   and plants that lean away from the creature. A Detail setting: Low, Medium, High.
+- Stage 6B: six great climbing trees with 18 high branches and three vines, linked to each other, the grove, the
+  glade and the waterfall pool. A leaning trunk to run up and rocks to hop replace the test ramps and blocks.
+  Fuller canopy.
 - Fixed from 3B: landing on a branch while facing the trunk could slide the creature metres along it.
 
 ## Decisions
@@ -50,6 +54,8 @@ Stage 6 (forest) is in three parts. 6A, the look and the forest floor, is built 
   All textures are drawn in code at start-up. There is no real bloom: haze glows towards the sun instead.
 - Trunk shadows for the whole wood are one map worked out at the start, as the sun is still. Only things near
   the creature cast live shadows. Day and night (6C) will need that map redone as the sun moves.
+- The high routes are data in `src/world/canopy.ts`, with a list of every way across. `check-canopy.mjs` climbs to
+  every branch and makes every crossing with ordinary inputs. Climbing code did not need changing for them.
 - Plants and trees are drawn by squares of ground in view, with simpler shapes far off (`scatter.ts`).
 - `scripts/check-forest.mjs` checks trails, tree and log collision. It runs in `check:movement`.
 - Gliding is lift, drag and gravity acting on speed. The player only sets body angles, so height
@@ -112,12 +118,11 @@ Stage 6 (forest) is in three parts. 6A, the look and the forest floor, is built 
   redistribution, and log them in `ASSETS.md`.
 
 ## Known issues
-- One phone reading so far, standing still near the start, before Stage 4: 60 fps, worst frame
-  16.7 ms, 26 draw calls, 138k triangles. Not yet measured: moving, Stage 4, heat after 10 minutes.
-- Water and the new forest have not been measured on the phone. Here Medium is up to 53 draw calls and about
-  370k triangles, High about 390k. Start-up does more work than before.
-- The ramps, blocks and swing of the test course are still there, in stone, until 6B.
-- Great and slender trees are solid but cannot be climbed yet. Small roots are not solid.
+- 6A was reported smooth on the phone on High, without figures. Heat after 10 minutes is not recorded.
+- 6B has not been measured on the phone. Here High is up to 73 draw calls and about 470k triangles, which leaves
+  little room under the 500k target for 6C. The ground (70k) is the first thing to thin.
+- Only the grove, glade and great climbing trees can be climbed, not the buttressed giants or slender trees.
+  Small roots are not solid. Leaves can cross the camera high up.
 - Rare snap of about 33 degrees in one frame climbing at one treetop (11.4 m). It was already live, and
   the random play in the checks only meets it with other seeds. Left alone, as climbing is approved.
 - Reflections do not show the creature or other moving things.
@@ -133,8 +138,8 @@ Stage 6 (forest) is in three parts. 6A, the look and the forest floor, is built 
 - Tree crowns have no collision, so the camera can pass through leaves.
 
 ## Next
-1. Approve 6A, then test on the phone: the look, start-up time, fps running through the trees and at the river
-   on each Detail setting, heat after 10 minutes, and the controls and swimming. Then 6B.
+1. Approve 6B, then test on the phone: climbing the great trees, crossing between them, the dive into the pool, and
+   that High is still smooth up there. Then 6C.
 2. Approve the Stage 4 changes on the phone, and decide whether to fix the trunk leap flip.
 3. 3C, under branches: hang, move upside down, pull up, drop to a lower branch.
 4. Later: a faster gallop, perhaps 15 to 25 m/s, which needs a bigger world.

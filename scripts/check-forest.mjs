@@ -94,7 +94,7 @@ try {
 
   { // The new fallen trunks can be stood on and run along.
     let failed = 0;
-    const logs = layout.logs.slice(2);
+    const logs = layout.logs.slice(2).filter((log) => !log.pitch);
     for (const { position: [x, y, z], radius, length, yaw } of logs) {
       const character = new CharacterMovement(physics, new Vector3(x - Math.cos(yaw) * length * 0.35, y + radius + 0.2, z + Math.sin(yaw) * length * 0.35), index, vines, new River());
       const along = Math.atan2(Math.cos(yaw), -Math.sin(yaw));

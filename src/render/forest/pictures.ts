@@ -119,12 +119,12 @@ export function createLeafPicture(): CanvasTexture {
   });
   // Moss hanging in strands from the top edge.
   inside('hanging', (w, h) => {
-    for (let i = 0; i < 230; i++) {
+    for (let i = 0; i < 120; i++) {
       const x = between(0.08, 0.92);
       const long = h * between(0.25, 0.95) * (0.25 + 0.75 * Math.sin(x * 11 + 1) ** 2) * (1 - (2 * x - 1) ** 4);
       const light = between(11, 24);
       pen.strokeStyle = `hsl(${between(64, 80)} ${between(30, 42)}% ${light}%)`;
-      pen.lineWidth = between(2, 5);
+      pen.lineWidth = between(1.5, 4);
       pen.beginPath();
       pen.moveTo(x * w, 0);
       pen.bezierCurveTo(x * w + between(-14, 14), long * 0.4, x * w + between(-18, 18), long * 0.7, x * w + between(-12, 12), long);

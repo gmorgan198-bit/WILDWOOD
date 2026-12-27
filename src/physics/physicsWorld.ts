@@ -154,7 +154,7 @@ function addColliders(world: RAPIER.World, layout: WorldLayout): number {
     );
   }
   for (const log of layout.logs) {
-    const turn = new Quaternion().setFromEuler(new Euler(0, log.yaw, Math.PI / 2, 'YXZ'));
+    const turn = new Quaternion().setFromEuler(new Euler(0, log.yaw, Math.PI / 2 + (log.pitch ?? 0), 'YXZ'));
     add(RAPIER.ColliderDesc.cylinder(log.length / 2, log.radius), ...log.position, turn);
   }
   for (const x of [-1.9, 1.9]) {

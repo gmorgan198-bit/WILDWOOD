@@ -3,6 +3,7 @@ import {
   type PerspectiveCamera, type Scene, Vector3,
 } from 'three';
 import { forestConfig as config, type Quality, qualityLevels } from '../../data/forest';
+import { CLIMBED, GREAT_TREES } from '../../world/canopy';
 import { patches, undergrowth } from '../../world/forest';
 import { createLimbGeometry } from '../../world/geometry';
 import { GIANT_HEIGHT, giantRadius } from '../../world/giant';
@@ -24,6 +25,7 @@ const UP = new Vector3(0, 1, 0);
 /** Everything that grows, and how it is lit. Reads the layout; nothing here can be collided with. */
 export class Forest {
   readonly stone: MeshStandardMaterial;
+  readonly wood: MeshStandardMaterial;
   private readonly node = new Group();
   private readonly shared: WoodUniforms;
   private readonly layers: Layer[] = [];
@@ -40,6 +42,7 @@ export class Forest {
       uWind: { value: 0 }, uBody: { value: new Vector3() }, uReach: { value: 30 },
     };
     this.stone = this.teach(new MeshStandardMaterial({ color: 0x77776f, roughness: 0.92 }), { kind: 'stone', moss: 0.5 });
+    this.wood = this.barkOf(0xb9a892, 0.5);
     ground.material = this.teach(new MeshStandardMaterial({ map: createLitterPicture(), roughness: 1 }), { kind: 'ground' });
     this.shafts = createShafts(this.shared);
     this.addGiants();
@@ -97,10 +100,10 @@ export class Forest {
     const small = (x: number, y: number, z: number, size: number): Planted => ({ matrix: place(x, y, z, x * 7 + z, size, size, size), colour: tint(0.5) });
     add(shapes.giantRoots(), bark, [
       ...trunks, ...trees.map(({ x, y, z, scale }) => small(x, y, z, 0.27 * scale)),
-      ...limbs.flatMap(({ kind, points: [foot] }) => (kind === 'trunk' && foot ? [small(foot[0], groundHeight(foot[0], foot[2]), foot[2], 0.4)] : [])),
+      ...limbs.flatMap(({ kind, points: [foot] }) => (kind === 'trunk' && foot ? [small(foot[0], groundHeight(foot[0], foot[2]), foot[2], foot[3] * 0.92)] : [])),
     ], 0, 20);
-    add(shapes.conifer(46, 2, 9, GIANT_HEIGHT, 4.8, trunk, 6, 4), leaf, crowns, 0, 34);
-    add(shapes.conifer(26, 1, 10, GIANT_HEIGHT, 5.6, trunk, 0, 4), leaf, crowns, 34, 95);
+    add(shapes.conifer(58, 2, 9, GIANT_HEIGHT, 5.8, trunk, 6, 4), leaf, crowns, 0, 34);
+    add(shapes.conifer(34, 1, 10, GIANT_HEIGHT, 6.4, trunk, 0, 4), leaf, crowns, 34, 95);
   }
 
   private addSlim(): void {
@@ -117,12 +120,31 @@ export class Forest {
 
   /** The climbing trees. Leaves grow past where the creature climbs, so they never hide it. */
   private addClimbing(limbs: readonly Limb[]): void {
-    const bark = new Mesh(createLimbGeometry(limbs), this.barkOf(0xc9b8a4, 0.4));
+    // One mesh for each tree, so only trees in view, or near enough to cast a shadow, are drawn.
+    const material = this.barkOf(0xc9b8a4, 0.4);
+    const trees = new Map<string, Limb[]>();
+    for (const limb of limbs) {
+      const name = limb.data.name.split(' ')[0] as string;
+      trees.set(name, [...(trees.get(name) ?? []), limb]);
+    }
+    const barks = [...trees.values()].map((parts) => new Mesh(createLimbGeometry(parts), material));
     const random = seededRandom(11);
     const at = { centre: new Vector3(), axis: new Vector3(), radius: 0 };
     const [sprays, curtains]: [Matrix4[], Matrix4[]] = [[], []];
+    const { vines } = this.layout;
+    const great = new Set(GREAT_TREES.map(({ name }) => name));
     for (const limb of limbs) {
       const trunk = limb.data.kind === 'trunk';
+      if (great.has(limb.data.name)) continue; // These have crowns of their own.
+      // Leafy side twigs along the high branches, low on their flanks so the way along stays clear.
+      if (!trunk && great.has(limb.data.name.split(' ')[0] as string)) {
+        for (let along = limb.length * 0.35; along < limb.length * 0.8; along += 0.32) {
+          limb.at(along, at);
+          const side = random() < 0.5 ? 1 : -1;
+          const size = lerp(0.8, 1.3, random());
+          sprays.push(place(at.centre.x + at.axis.z * side * (at.radius + 0.22), at.centre.y - at.radius - lerp(0.12, 0.4, random()), at.centre.z - at.axis.x * side * (at.radius + 0.22), random() * 7, size, size, size));
+        }
+      }
       const from = limb.length * (trunk ? 0.86 : 0.8);
       const count = Math.round((limb.length - from) * (trunk ? 34 : 24)) + 10;
       for (let i = 0; i < count; i++) {
@@ -131,7 +153,7 @@ export class Forest {
         const size = (trunk ? 1.5 : 1) * lerp(0.8, 1.4, random());
         sprays.push(place(at.centre.x + (random() - 0.5) * spread, at.centre.y + (random() - 0.35) * spread * 0.7, at.centre.z + (random() - 0.5) * spread, random() * 7, size, size, size));
       }
-      if (trunk || limb.data.name === 'Lookout branch 1') continue;
+      if (trunk || vines.some((vine) => vine.limb === limb.data.name) || limb.data.name === 'Lookout branch 1') continue;
       // Clear of where paws and vines go: only out near the leaves.
       limb.at(limb.length * 0.93, at);
       curtains.push(place(at.centre.x, at.centre.y - at.radius, at.centre.z, Math.atan2(at.axis.x, at.axis.z) + Math.PI / 2, 0.7, lerp(0.4, 0.75, random()), 0.7));
@@ -141,8 +163,12 @@ export class Forest {
     const [tint, spray] = [new Color(), all[0] as InstancedMesh];
     for (let i = 0; i < sprays.length; i++) spray.setColorAt(i, tint.setHSL(lerp(0.2, 0.27, random()), 0.16, lerp(0.75, 0.98, random())));
     (all[1] as InstancedMesh).setColorAt(0, tint.set(0xffffff));
-    for (const mesh of [bark, ...all]) mesh.castShadow = mesh.receiveShadow = true;
-    this.node.add(bark, ...all);
+    for (const mesh of [...barks, ...all]) mesh.castShadow = mesh.receiveShadow = true;
+    this.node.add(...barks, ...all);
+    // Crowns begin above the highest place a great tree can be climbed to.
+    const crowns = GREAT_TREES.map(({ x, z, height }): Planted => ({ matrix: place(x, groundHeight(x, z), z, x, 1, height / 27, 1), colour: new Color().setHSL(0.25, 0.14, 0.82) }));
+    const inside = (up: number): number => lerp(0.7, 0.12, up / 27);
+    this.layer(new Scatter(shapes.conifer(64, 2, 27 * CLIMBED + 1.2, 27.5, 6.4, inside, 0, 14), leaf, crowns, 9, 30, 6), 0, 95);
   }
 
   /** Rocks, fallen trunks and the course. */
@@ -159,11 +185,11 @@ export class Forest {
 
   private addUndergrowth(): void {
     const random = seededRandom(41);
-    const { giants, trees, rocks, logs, blocks } = this.layout;
+    const { giants, trees, rocks, logs, limbs } = this.layout;
     const taken = [
       ...giants.map(({ x, z, radius }) => ({ x, z, r: radius * 1.75 })), ...trees.map(({ x, z }) => ({ x, z, r: 0.45 })),
       ...rocks.map(({ x, z, size }) => ({ x, z, r: Math.max(size[0], size[2]) * 0.5 })),
-      ...blocks.map(({ position: [x, , z] }) => ({ x, z, r: 2 })),
+      ...limbs.flatMap(({ kind, points: [foot] }) => (kind === 'trunk' && foot ? [{ x: foot[0], z: foot[2], r: foot[3] * 1.15 }] : [])),
       ...logs.flatMap(({ position: [x, , z], length, radius, yaw }) => [-0.4, -0.2, 0, 0.2, 0.4].map((k) => ({ x: x + Math.cos(yaw) * length * k, z: z - Math.sin(yaw) * length * k, r: radius + 0.25 }))),
     ];
     /** Tries places, more likely where growth is thick, and in drifts of the same plant. */
