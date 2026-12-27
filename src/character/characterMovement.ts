@@ -7,7 +7,6 @@ import { swimmingConfig } from '../data/swimming';
 import { swingingConfig } from '../data/swinging';
 import type { PhysicsWorld } from '../physics/physicsWorld';
 import { LimbIndex } from '../world/limbIndex';
-import { Stem } from '../world/stem';
 import type { River } from '../world/river';
 import type { Vine } from '../world/vine';
 import { BodyCollider } from './bodyCollider';
@@ -108,8 +107,6 @@ export class CharacterMovement {
   private readonly rightingTo = new Quaternion();
   /** Only off a branch: a leap off a trunk is approved as it is, and can still flip there. */
   private offBranch = false;
-  /** Rights itself without ever flipping over. The first climbing trees keep the way that was approved. */
-  private steady = false;
   private readonly centre = new Vector3();
   private readonly path = new Vector3();
   /** Folded by hand, or by hitting something. Counts down after a crash. */
@@ -283,7 +280,7 @@ export class CharacterMovement {
 
   /** Off something and into the air, turning level from however it was held. */
   private startFall(seconds: number): void {
-    this.offBranch = this.steady = true;
+    this.offBranch = true;
     this.leftAttitude.copy(this.attitude);
     this.righting = 0;
     this.rightingTime = seconds;
@@ -480,7 +477,7 @@ export class CharacterMovement {
       this.state = 'grab';
       return;
     }
-    this.offBranch = this.steady = true;
+    this.offBranch = true;
     this.leftAttitude.copy(this.attitude);
     this.righting = 0;
     this.airTime = 0;
@@ -511,7 +508,6 @@ export class CharacterMovement {
 
   private leaveTree(exit: ClimbExit): void {
     this.offBranch = false;
-    this.steady = this.climber.lastLimb instanceof Stem;
     this.yaw = this.climber.exitYaw;
     this.leftAttitude.copy(this.attitude);
     this.righting = 0;
@@ -537,10 +533,10 @@ export class CharacterMovement {
       this.righting = Math.min(this.righting + dt / this.rightingTime, 1);
       this.upright.copy(this.attitude);
       const done = MathUtils.smoothstep(this.righting, 0, 1);
-      if (this.steady && this.rightingTo.dot(this.upright) < 0) negate(this.upright);
+      if (this.rightingTo.dot(this.upright) < 0) negate(this.upright);
       this.rightingTo.copy(this.upright);
       const along = this.leftAttitude.dot(this.upright);
-      if (along >= 0 || !this.steady) this.attitude.slerpQuaternions(this.leftAttitude, this.upright, done);
+      if (along >= 0) this.attitude.slerpQuaternions(this.leftAttitude, this.upright, done);
       else slerpLongWay(this.attitude, this.leftAttitude, this.upright, along, done);
     }
     this.placeRoot();

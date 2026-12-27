@@ -59,7 +59,8 @@ particles come next, then day and night.
   the creature cast live shadows. Day and night (6C) will need that map redone as the sun moves.
 - Forest trunks are `Stem` limbs (`src/world/stem.ts`), built from the same layout that is drawn and made solid. The
   climber follows bark that is not round by measuring its slope. Round limbs use the same maths as before.
-- A leap off a forest trunk can't flip over. The first climbing trees keep the approved way, flip included.
+- A leap off any trunk can no longer flip over in one frame, by request. The approved recording was made again for
+  this: only the turn of the body in the air differs, never a place, speed or state.
 - `check-trees.mjs` climbs every tree up and down. `0 2` and `1 2` run it as two halves at once.
 - The high routes are data in `src/world/canopy.ts`, with a list of every way across. `check-canopy.mjs` climbs to
   every branch and makes every crossing with ordinary inputs. Climbing code did not need changing for them.
@@ -136,8 +137,6 @@ particles come next, then day and night.
 - There is no breath limit yet, and the creature does not shake itself dry.
 - First download is about 3 MB, mostly Rapier's embedded engine.
 - Frame rate is uncapped. Decide on a cap after the phone test.
-- A leap off a trunk that is steered more than half a turn in the air can flip over in one
-  frame. It was already in 3A, so it is left alone until approved. Jumps off branches are fixed.
 - The tail can still brush up to 5 cm into bark when climbing down onto a branch.
 - A vine can cross close to the camera for a moment as the creature passes it.
 - In a big swing while climbing the vine, the paws can sit up to 6 cm off their grip.
@@ -145,6 +144,6 @@ particles come next, then day and night.
 
 ## Next
 1. Approve climbing every tree and test it on the phone. Then thin the ground mesh and build the wildlife and particles.
-2. Approve the Stage 4 changes on the phone, and decide whether to fix the trunk leap flip.
+2. Approve the Stage 4 changes on the phone.
 3. 3C, under branches: hang, move upside down, pull up, drop to a lower branch.
 4. Later: a faster gallop, perhaps 15 to 25 m/s, which needs a bigger world.

@@ -102,11 +102,6 @@ export class Climber {
     private readonly getOnto: (junction: Junction, climber: Climber) => boolean = () => false,
   ) {}
 
-  /** The limb last let go of. */
-  get lastLimb(): Limb | null {
-    return this.released;
-  }
-
   get active(): boolean {
     return this.phase !== 'off';
   }
