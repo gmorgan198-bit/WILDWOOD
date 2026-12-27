@@ -11,12 +11,14 @@ import { groundHeight, seededRandom, type WorldLayout } from '../../world/layout
 import type { Limb } from '../../world/limb';
 import { nearRiver } from '../../world/river';
 import { SLIM } from '../../world/slim';
+import type { DaylightUniforms } from '../daylight';
 import { createShafts, createSky } from './atmosphere';
 import { Drift } from './drift';
 import { createBarkPictures, createLeafPicture, createLitterPicture } from './pictures';
 import { type Planted, Scatter } from './scatter';
 import * as shapes from './shapes';
-import { createFloorMap, createNoise, createShadeMap, isWoodland, type Kind, plantShadow, woodland, type WoodOptions, type WoodUniforms } from './woodLight';
+import { ShadeMap } from './shadeMap';
+import { createFloorMap, createNoise, isWoodland, type Kind, plantShadow, woodland, type WoodOptions, type WoodUniforms } from './woodLight';
 
 /** `rich` layers are only drawn on the setting with everything. */
 interface Layer { scatter: Scatter; near: number; far: number; thin?: boolean; rich?: boolean }
@@ -31,6 +33,8 @@ export class Forest {
   readonly ground: MeshStandardMaterial;
   private readonly node = new Group();
   readonly shared: WoodUniforms;
+  /** To be drawn again whenever the sun has moved. */
+  readonly shade: ShadeMap;
   private readonly layers: Layer[] = [];
   private readonly shafts: Mesh;
   private readonly drift: Drift;
@@ -40,9 +44,10 @@ export class Forest {
   private readonly view = new Matrix4();
   private level = qualityLevels.medium;
 
-  constructor(scene: Scene, private readonly layout: WorldLayout, limbs: readonly Limb[]) {
+  constructor(scene: Scene, private readonly layout: WorldLayout, limbs: readonly Limb[], daylight: DaylightUniforms) {
+    this.shade = new ShadeMap(layout, daylight);
     this.shared = {
-      uShade: { value: createShadeMap(layout) }, uFloor: { value: createFloorMap(layout) }, uNoise: { value: createNoise() },
+      ...daylight, uShade: { value: this.shade.texture }, uFloor: { value: createFloorMap(layout) }, uNoise: { value: createNoise() },
       uWind: { value: 0 }, uBody: { value: new Vector3() }, uReach: { value: 30 }, uEye: { value: new Vector3() }, uAdded: { value: 1 },
     };
     this.stone = this.teach(new MeshStandardMaterial({ color: 0x77776f, roughness: 0.92 }), { kind: 'stone', moss: 0.5 });

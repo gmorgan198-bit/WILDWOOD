@@ -7,11 +7,13 @@ import { FALL, LOWER, RIVER } from '../../data/river';
 import { swimmingConfig } from '../../data/swimming';
 import { waterLook as look } from '../../data/water';
 import { wornRock } from '../forest/shapes';
+import type { LookName } from '../../data/daylight';
+import type { Daylight } from '../daylight';
 import type { WorldLayout } from '../../world/layout';
 import type { River } from '../../world/river';
 import { Drifters } from './drifters';
 import { Particles } from './particles';
-import { createRiverSurface, type RiverSurface } from './riverSurface';
+import { createRiverSurface, type Reflections, type RiverSurface } from './riverSurface';
 import { dryLevel, submerge, type WaterUniforms } from './submerged';
 import { createWaterfall } from './waterfall';
 import { createWaterTexture } from './waterTexture';
@@ -21,15 +23,16 @@ const random = (from: number, to: number): number => from + Math.random() * (to 
 /** Everything seen in and around the water. Reads the character's state; never changes it. */
 export class WaterEffects {
   private readonly node = new Object3D();
-  private readonly shared: WaterUniforms = { uWaterMap: { value: createWaterTexture() }, uTime: { value: 0 }, uCameraUnder: { value: 0 } };
+  private readonly shared: WaterUniforms;
   private readonly surface: RiverSurface;
-  private readonly particles = new Particles();
+  private readonly particles: Particles;
+  /** What the river mirrors at each time of day. */
+  private readonly mirrored = new Map<LookName, Reflections>();
   private readonly drifters: Drifters;
   /** How soaked the creature is, up to what height, and the water level round it. */
   private readonly wet = { value: 0 };
   private readonly wetHeight = { value: 0 };
   private readonly levelHere = { value: dryLevel };
-  private readonly above: { colour: Color; density: number };
   private readonly below = new Color(look.under.fog);
   private readonly fog: FogExp2;
   private splashesSeen = 0;
@@ -47,9 +50,10 @@ export class WaterEffects {
   private readonly scratch = new Vector3();
 
   /** @param ground patched so its river bed looks right. @param creature likewise, and gets wet. */
-  constructor(private readonly scene: Scene, layout: WorldLayout, private readonly river: River, ground: MeshStandardMaterial, creature: Object3D, stone: MeshStandardMaterial) {
+  constructor(private readonly scene: Scene, layout: WorldLayout, private readonly river: River, ground: MeshStandardMaterial, creature: Object3D, stone: MeshStandardMaterial, private readonly daylight: Daylight) {
+    this.shared = { ...daylight.uniforms, uWaterMap: { value: createWaterTexture() }, uTime: { value: 0 }, uCameraUnder: { value: 0 } };
+    this.particles = new Particles(daylight.uniforms.uPale);
     this.fog = scene.fog as FogExp2;
-    this.above = { colour: this.fog.color.clone(), density: this.fog.density };
     submerge(ground, this.shared, { bed: true });
     creature.traverse((node) => {
       if (!(node instanceof Mesh)) return;
@@ -82,10 +86,10 @@ export class WaterEffects {
     return mesh;
   }
 
-  /** Pictures the surroundings from the water once, for its reflections. Moving things are not in them. */
-  capture(renderer: WebGLRenderer, hide: Object3D, surround: (eye: Vector3) => void): void {
+  /** Pictures the surroundings from the water at one time of day, for its reflections. Moving things are not in them. */
+  capture(renderer: WebGLRenderer, time: LookName, hide: Object3D, surround: (eye: Vector3) => void): void {
     this.node.visible = hide.visible = false;
-    const [near, far] = look.probes.map(([x, z]) => {
+    const [pool, bend] = look.probes.map(([x, z]) => {
       const target = new WebGLCubeRenderTarget(look.reflection, { type: HalfFloatType, generateMipmaps: true, minFilter: LinearMipmapLinearFilter });
       const eye = new CubeCamera(0.1, 90, target);
       eye.position.set(x as number, LOWER + 0.35, z as number);
@@ -94,7 +98,7 @@ export class WaterEffects {
       return target.texture;
     });
     this.node.visible = hide.visible = true;
-    if (near && far) this.surface.setReflections(near, far);
+    if (pool && bend) this.mirrored.set(time, { pool, bend });
   }
 
   /** Returns whether the camera is under water. */
@@ -102,9 +106,14 @@ export class WaterEffects {
     this.shared.uTime.value = this.river.time - (1 - alpha) / 60;
     const under = this.placeCamera(camera);
     this.shared.uCameraUnder.value = under ? 1 : 0;
-    this.fog.color.copy(under ? this.below : this.above.colour);
-    this.fog.density = under ? look.under.density : this.above.density;
-    (this.scene.background as Color).copy(this.fog.color);
+    if (under) {
+      this.fog.color.copy(this.below).multiply(this.daylight.uniforms.uPale.value);
+      this.fog.density = look.under.density;
+      (this.scene.background as Color).copy(this.fog.color);
+    }
+    const { from, to, part } = this.daylight.between;
+    const [before, after] = [this.mirrored.get(from), this.mirrored.get(to)];
+    if (before && after) this.surface.setReflections(before, after, part);
 
     const nearest = Math.min(...RIVER.map(({ x, z }) => Math.hypot(x - camera.position.x, z - camera.position.z)));
     const close = nearest < look.range;

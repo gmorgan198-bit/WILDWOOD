@@ -4,13 +4,11 @@ import {
 } from 'three';
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
 import { finishConfig as config } from '../data/finish';
-import { forestConfig, SUN } from '../data/forest';
 import { GROUND_SIZE } from '../world/layout';
-import { slant, sunlight, type WoodUniforms } from './forest/woodLight';
+import { sunlight, type WoodUniforms } from './forest/woodLight';
 
 const real = (n: number): string => n.toFixed(5);
 const vec3 = (v: readonly number[]): string => `vec3(${v.map(real).join(', ')})`;
-const sunward = vec3(SUN.clone().normalize().toArray());
 
 const vertexShader = /* glsl */ `
   varying vec2 vUv;
@@ -67,7 +65,7 @@ export class Finish {
       bright: pass(brightShader, { uPicture: picture, uTexel: { value: new Vector2() } }),
       glowBlur: pass(glowBlurShader, { uFrom: { value: null }, uStep: { value: new Vector2() } }),
       finish: pass(finishShader, {
-        uPicture: picture, uShade: { value: this.shade[0].texture }, uAir: { value: this.air[0].texture }, uGlow: { value: this.glow[0].texture }, uOpen: { value: 1 },
+        uPicture: picture, uShade: { value: this.shade[0].texture }, uAir: { value: this.air[0].texture }, uGlow: { value: this.glow[0].texture }, uOpen: { value: 1 }, uAirLight: wood.uAirLight,
       }, true),
     };
   }
@@ -185,12 +183,12 @@ const blurShader = (reach: number, width: number, keep: number): string => /* gl
 const airShader = /* glsl */ `
   varying vec2 vUv;
   uniform mat4 uWorld;
-  uniform vec3 uEye;
+  uniform vec3 uEye, uSun;
   ${DEPTH}
   ${sunlight(1)}
   /** Only the wider gaps between the leaves let a beam through that stands out in the air. */
   float beam(vec3 at) {
-    vec2 foot = at.xz - ${slant} * at.y;
+    vec2 foot = at.xz - uSlant * at.y;
     float clear = 1.0 - smoothstep(0.0, 1.5, texture2D(uShade, foot / ${real(GROUND_SIZE)} + 0.5).r * 40.0 - at.y);
     vec2 drift = vec2(sin(uWind * 0.31), cos(uWind * 0.23)) * 0.0035;
     float gaps = texture2D(uNoise, foot * 0.034 + drift).b * 0.55 + texture2D(uNoise, foot * 0.13 - drift * 2.6).b * 0.45;
@@ -215,7 +213,7 @@ const airShader = /* glsl */ `
       light += sun * thick * exp(-along * 0.05) * (along - before);
       before = along;
     }
-    float toward = max(dot(ray, ${sunward}), 0.0);
+    float toward = max(dot(ray, uSun), 0.0);
     gl_FragColor = vec4(light * (0.2 + 0.6 * toward * toward + 0.3 * pow(toward, 8.0)), min(whole, 200.0), 0.0, 1.0);
   }`;
 
@@ -255,6 +253,7 @@ const finishShader = /* glsl */ `
   varying vec2 vUv;
   uniform sampler2D uPicture, uShade, uAir, uGlow;
   uniform float uOpen;
+  uniform vec3 uAirLight;
   ${DEPTH}
   /** From the small picture, the parts at the same distance as this dot. */
   float fitted(sampler2D from, float far) {
@@ -281,7 +280,7 @@ const finishShader = /* glsl */ `
       float open = mix(fitted(uShade, far), 1.0, smoothstep(0.35, 1.6, light) * 0.6);
       color *= pow(vec3(open), ${vec3(config.shade.tint)});
       vec2 across = (vUv * 2.0 - 1.0) * uSpread;
-      color += ${vec3(config.air.colour)} * fitted(uAir, far * length(vec3(across, 1.0))) * ${real(config.air.strength * forestConfig.light.strength)};
+      color += uAirLight * fitted(uAir, far * length(vec3(across, 1.0)));
     }
     color += texture2D(uGlow, vUv).rgb * ${vec3(config.glow.colour)} * ${real(config.glow.strength)};
     vec2 off = vUv - 0.5;

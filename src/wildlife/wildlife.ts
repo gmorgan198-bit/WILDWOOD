@@ -48,29 +48,37 @@ export class Wildlife {
     ];
   }
 
-  /** @param heading the way the creature faces, where most newcomers turn up. @param alarm how much of a stir the creature is making, 0 to 1. */
-  update(creature: Vector3, heading: number, alarm: number, seconds: number): void {
+  /** @param heading the way the creature faces, where most newcomers turn up. @param alarm how much of a stir the creature is making, 0 to 1. @param share of them that are about at this time of day. */
+  update(creature: Vector3, heading: number, alarm: number, seconds: number, share = 1): void {
     // After a pause everything carries on from where it was.
     const step = Math.min(seconds, 0.05);
     this.watcher.position.copy(creature);
     this.watcher.alarm = Math.min(alarm, 1);
     for (const { animals, far } of this.kinds) {
-      for (const animal of animals) {
+      const most = Math.round(animals.length * share);
+      for (const [i, animal] of animals.entries()) {
         if (!animal.awake) continue;
-        animal.awake = Math.hypot(animal.at.x - creature.x, animal.at.z - creature.z) < far;
-        animal.grown = Math.min(1, animal.grown + step * 1.5);
+        const away = Math.hypot(animal.at.x - creature.x, animal.at.z - creature.z);
+        // Gone for the night, once far enough off not to be seen going.
+        const leaving = i >= most && (away > config.bedtime.away || animal.grown < 1);
+        animal.awake = away < far && !(leaving && animal.grown === 0);
+        animal.grown = MathUtils.clamp(animal.grown + step * (leaving ? -config.bedtime.fade : 1.5), 0, 1);
         animal.update(this.watcher, step);
       }
     }
-    for (const soarer of this.soarers) soarer.update(this.watcher, step);
-    for (let look = 0; look < LOOKS; look++) this.arrive(creature, heading);
+    for (const [i, soarer] of this.soarers.entries()) {
+      soarer.grown = MathUtils.clamp(soarer.grown + (i < Math.round(this.soarers.length * share) ? step : -step) * 0.3, 0, 1);
+      soarer.awake = soarer.grown > 0;
+      soarer.update(this.watcher, step);
+    }
+    for (let look = 0; look < LOOKS; look++) this.arrive(creature, heading, share);
   }
 
   /** One look for a new home for an animal that was left behind. */
-  private arrive(creature: Vector3, heading: number): void {
+  private arrive(creature: Vector3, heading: number, share: number): void {
     this.turn = (this.turn + 1) % this.kinds.length;
     const { animals, arrive: [near, far] } = this.kinds[this.turn] as Kind;
-    const animal = animals.find(({ awake }) => !awake);
+    const animal = animals.find(({ awake }, i) => !awake && i < Math.round(animals.length * share));
     if (!animal) return;
     const [away, angle] = [Math.sqrt(MathUtils.lerp(near * near, far * far, this.random())), heading + (this.random() * 2 - 1) * (this.random() < 0.7 ? 0.8 : Math.PI)];
     const [x, z] = [creature.x + Math.sin(angle) * away, creature.z + Math.cos(angle) * away];

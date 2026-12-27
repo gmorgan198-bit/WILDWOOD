@@ -1,27 +1,30 @@
 import { Color, DirectionalLight, FogExp2, HemisphereLight, type Scene, Vector3 } from 'three';
-import { forestConfig, SUN } from '../data/forest';
 import { renderSettings } from '../data/settings';
+import type { Daylight } from './daylight';
 
-const SUN_OFFSET = SUN.clone().multiplyScalar(1.3);
+/** How far off the light that casts the shadows is, in metres. */
+const AWAY = 29.6;
 
 export interface Lighting {
+  /** Takes on the light of the moment. */
+  update(): void;
   /** Keeps the small, sharp shadow area centred on the action. */
   follow(centre: Vector3): void;
   /** @param size dots across the shadow picture. @param extent half the width it covers. */
   setShadows(size: number, extent: number): void;
 }
 
-/** Low morning sun through trees: one shadowed sun, cool sky fill and haze. */
-export function addLighting(scene: Scene): Lighting {
-  const { light } = forestConfig;
-  const haze = new Color(forestConfig.haze.colour);
+/** Low light through trees: one shadowed sun or moon, sky fill and haze. */
+export function addLighting(scene: Scene, daylight: Daylight): Lighting {
+  const haze = new Color();
+  const fog = new FogExp2(haze);
   scene.background = haze;
-  scene.fog = new FogExp2(haze, forestConfig.haze.density);
+  scene.fog = fog;
 
-  scene.add(new HemisphereLight(light.sky, light.earth, light.fill));
+  const fill = new HemisphereLight();
+  scene.add(fill);
 
-  const sun = new DirectionalLight(light.sun, light.strength);
-  sun.position.copy(SUN_OFFSET);
+  const sun = new DirectionalLight();
   sun.castShadow = true;
   sun.shadow.normalBias = 0.008;
   const frustum = sun.shadow.camera;
@@ -29,10 +32,21 @@ export function addLighting(scene: Scene): Lighting {
   frustum.far = 60;
   scene.add(sun, sun.target);
 
-  // Move in whole shadow texels, or shadow edges crawl as the character moves.
-  const ahead = SUN_OFFSET.clone().normalize();
-  const right = new Vector3(0, 1, 0).cross(ahead).normalize();
-  const up = ahead.clone().cross(right);
+  const update = (): void => {
+    const { colours, numbers } = daylight.now;
+    haze.copy(colours.haze);
+    fog.color.copy(haze);
+    fog.density = numbers.density;
+    fill.color.copy(colours.sky);
+    fill.groundColor.copy(colours.earth);
+    fill.intensity = numbers.fill;
+    sun.color.copy(colours.sun);
+    sun.intensity = numbers.strength;
+  };
+  update();
+
+  const ahead = daylight.uniforms.uSun.value;
+  const [right, up, anchor, off] = [new Vector3(), new Vector3(), new Vector3(), new Vector3()];
   let texel = 1;
   const setShadows = (size: number, extent: number): void => {
     texel = (extent * 2) / size;
@@ -47,15 +61,21 @@ export function addLighting(scene: Scene): Lighting {
   };
   setShadows(renderSettings.shadowMapSize, renderSettings.shadowExtent);
   return {
+    update,
     setShadows,
     follow(centre) {
-      const snap = (axis: Vector3): number => Math.round(centre.dot(axis) / texel) * texel;
-      sun.target.position
-        .set(0, 0, 0)
+      right.set(0, 1, 0).cross(ahead).normalize();
+      up.copy(ahead).cross(right);
+      // Move in whole shadow texels, or shadow edges crawl as the character moves. Counted from a
+      // place near by, or the slow turning of the sun would make them crawl as well.
+      anchor.copy(centre).divideScalar(8).round().multiplyScalar(8);
+      off.copy(centre).sub(anchor);
+      const snap = (axis: Vector3): number => Math.round(off.dot(axis) / texel) * texel;
+      sun.target.position.copy(anchor)
         .addScaledVector(right, snap(right))
         .addScaledVector(up, snap(up))
-        .addScaledVector(ahead, centre.dot(ahead));
-      sun.position.copy(sun.target.position).add(SUN_OFFSET);
+        .addScaledVector(ahead, off.dot(ahead));
+      sun.position.copy(sun.target.position).addScaledVector(ahead, AWAY);
     },
   };
 }

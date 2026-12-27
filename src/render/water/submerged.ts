@@ -1,9 +1,9 @@
 import { type IUniform, type MeshStandardMaterial, type Texture } from 'three';
-import { SUN } from '../../data/forest';
 import { waterLook as look } from '../../data/water';
+import type { DaylightUniforms } from '../daylight';
 
 /** Values every water shader shares. Changing one here changes it everywhere. */
-export interface WaterUniforms {
+export interface WaterUniforms extends DaylightUniforms {
   [name: string]: IUniform;
   uWaterMap: { value: Texture };
   uTime: { value: number };
@@ -36,7 +36,7 @@ export function submerge(material: MeshStandardMaterial, shared: WaterUniforms, 
   const key = material.customProgramCacheKey();
   material.onBeforeCompile = (shader, renderer) => {
     before.call(material, shader, renderer);
-    Object.assign(shader.uniforms, { uWaterMap: shared.uWaterMap, uTime: shared.uTime, uCameraUnder: shared.uCameraUnder });
+    Object.assign(shader.uniforms, { uWaterMap: shared.uWaterMap, uTime: shared.uTime, uCameraUnder: shared.uCameraUnder, uPale: shared.uPale });
     if (level) shader.uniforms.uLevel = level;
     if (wet) Object.assign(shader.uniforms, { uWet: wet.amount, uWetHeight: wet.height });
     shader.vertexShader = shader.vertexShader
@@ -59,6 +59,7 @@ export function submerge(material: MeshStandardMaterial, shared: WaterUniforms, 
         varying vec3 vWaterAt;
         uniform sampler2D uWaterMap;
         uniform float uTime, uCameraUnder;
+        uniform vec3 uPale;
         ${level ? 'uniform float uLevel;' : 'varying float vLevel;'}
         ${bed ? 'varying float vFlat;' : ''}
         ${wet ? 'uniform float uWet, uWetHeight; varying float vRest;' : ''}`)
@@ -90,7 +91,7 @@ export function submerge(material: MeshStandardMaterial, shared: WaterUniforms, 
           // Light comes down, then back up to the eye if that is above the water.
           float path = waterDeep * (1.0 + (1.0 - uCameraUnder) / max(toEye.y, 0.3));
           outgoingLight *= exp(-${vec3(look.absorb)} * path);
-          outgoingLight = mix(outgoingLight, ${vec3(look.scatter)}, (1.0 - exp(-${real(look.murk)} * path)) * (1.0 - uCameraUnder));
+          outgoingLight = mix(outgoingLight, ${vec3(look.scatter)} * uPale, (1.0 - exp(-${real(look.murk)} * path)) * (1.0 - uCameraUnder));
         }
         #include <opaque_fragment>`);
   };
@@ -99,4 +100,3 @@ export function submerge(material: MeshStandardMaterial, shared: WaterUniforms, 
 }
 
 export const dryLevel = NO_WATER;
-export const sunward = SUN.clone().normalize();
