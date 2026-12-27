@@ -78,12 +78,12 @@ export class CreatureAnimator {
     this.lastSpeed = view.speed;
     this.acceleration = MathUtils.damp(this.acceleration, view.grounded ? change : 0, 9, seconds);
     // Gliding and swinging turn the whole body, so nothing is added to it here.
-    const climbing = view.climb.phase !== 'off' || view.glide.active || view.swing.vine !== null;
+    const climbing = view.climb.phase !== 'off' || view.glide.active || view.swing.vine !== null || view.swim.active;
     this.airborne = MathUtils.damp(this.airborne, view.grounded || climbing ? 0 : 1, 10, seconds);
 
     const { lean } = config;
     const weight = MathUtils.clamp(view.speed / 3, 0.15, 1) * (1 + 0.6 * MathUtils.smoothstep(view.speed, 5.2, 8.6));
-    const roll = view.glide.active || view.swing.vine ? 0 : MathUtils.clamp(-view.yawRate * lean.perTurnRate * weight, -lean.max, lean.max);
+    const roll = view.glide.active || view.swing.vine || view.swim.active ? 0 : MathUtils.clamp(-view.yawRate * lean.perTurnRate * weight, -lean.max, lean.max);
     const push = MathUtils.clamp(-this.acceleration * lean.perAcceleration, -lean.maxPitch, lean.maxPitch);
     const arc = view.grounded || climbing ? 0 : -Math.atan2(view.verticalSpeed, Math.max(view.speed, 2.6)) * (view.verticalSpeed > 0 ? config.arc.rising : config.arc.falling);
 

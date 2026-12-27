@@ -4,7 +4,8 @@
 Creature rig and Stage 2 (movement): built and deployed, feel approved on the phone.
 Stage 3A (trunks) and 3B (on branches) are approved. 3C (under branches) is parked.
 Stage 4 (gliding and vine swinging) is live and works on the phone. Easier vine catching and a longer glide, from phone
-feedback, are waiting for a second look.
+feedback, are live and waiting for a second look.
+Stage 5 (water and swimming) is built and checked here, and waits for its phone test.
 
 ## Done
 - M1 foundation: Vite, strict TypeScript, three.js, GitHub Pages deploy.
@@ -29,6 +30,10 @@ feedback, are waiting for a second look.
 - Stage 4: membranes open by themselves on a high jump, or with Jump in the air. Steer, pitch,
   dive, pull up, brake to land. Vines to catch, swing, pump, climb, slide down and let go of.
   Four new clips, and a course of five trees and four vines beyond the start (`src/world/glade.ts`).
+- Stage 5: a test river behind the start with a waterfall pool, run, ford, rapids, deep bend, shallows
+  and still pond, each with its own depth and current. Paddle, sprint, float, turn, dive, swim under
+  water, come up, leap out, wade, walk out. Four new clips. Moving surface, reflections, foam, ripples,
+  splashes, bubbles, mist, caustics, drifting leaves, wet fur that drips and dries.
 - Fixed from 3B: landing on a branch while facing the trunk could slide the creature metres along it.
 
 ## Decisions
@@ -44,6 +49,15 @@ feedback, are waiting for a second look.
 - The full control and button overhaul waits until swimming has added its controls.
 - Each build has a version, shown in the overlay. The page compares it with the site's
   `version.json` and offers a reload when it is old, because phones bring back old pages.
+- The river is data in `src/data/river.ts`. Ground, collision, water, foam and physics all follow it.
+  The ground is four times finer along it and unchanged everywhere else.
+- Swimming is weight, lift from three body balls, and drag against the moving water, so currents need
+  no special case. Dive stays down until Up is pressed. Over deep water a jump of up to 5 m plunges
+  in and does not open the membranes, unless Jump is pressed in the air.
+- Each underwater thing colours itself by its own depth, so no second pass over the scene is needed.
+  Reflections are two pictures taken once at the start.
+- `scripts/check-water.mjs` covers the river with inputs alone. Film jobs: `scripts/film-water-jobs.json`.
+- `check-movement.mjs` replays the old approved play on the land as it was before the river.
 - `scripts/check-air.mjs` checks flight energy, pendulum period and every challenge by inputs alone.
   It runs as part of `check:movement`. Film jobs are in `scripts/film-air-jobs.json`.
 - On a branch the creature is always on top, facing out or in, and never tips off by walking.
@@ -80,6 +94,10 @@ feedback, are waiting for a second look.
 ## Known issues
 - One phone reading so far, standing still near the start, before Stage 4: 60 fps, worst frame
   16.7 ms, 26 draw calls, 138k triangles. Not yet measured: moving, Stage 4, heat after 10 minutes.
+- Water has not been measured on the phone. Here it is 24 to 36 draw calls and under 265k triangles.
+- Reflections do not show the creature or other moving things.
+- There is no breath limit yet, and the creature does not shake itself dry.
+- The river banks, rocks and cliff are placeholders, like the trees.
 - First download is about 3 MB, mostly Rapier's embedded engine.
 - Frame rate is uncapped. Decide on a cap after the phone test.
 - A leap off a trunk that is steered more than half a turn in the air can flip over in one
@@ -93,7 +111,8 @@ feedback, are waiting for a second look.
 - Tree crowns have no collision, so the camera can pass through leaves.
 
 ## Next
-1. Phone numbers still needed: fps, worst frame time and heat after 10 minutes.
-2. Approve Stage 4 on the phone, and decide whether to fix the trunk leap flip.
-3. 3C, under branches: hang, move upside down, pull up, drop to a lower branch.
-4. Later: a faster gallop, perhaps 15 to 25 m/s, which needs a bigger world.
+1. Phone test of Stage 5: fps mid-river, at the waterfall and under water, and heat after 10 minutes.
+2. Approve the Stage 4 changes on the phone, and decide whether to fix the trunk leap flip.
+3. Overhaul the controls and buttons, now that all the moves they must serve exist.
+4. 3C, under branches: hang, move upside down, pull up, drop to a lower branch.
+5. Later: a faster gallop, perhaps 15 to 25 m/s, which needs a bigger world.

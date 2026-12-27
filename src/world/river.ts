@@ -103,6 +103,17 @@ export function nearRiver(x: number, z: number, margin: number): boolean {
   return at !== null && (at.beyond < margin || onHill(x, z) > 0);
 }
 
+/** Height of the still water over a point of the ground, or a little below the ground when there is none. */
+export function waterLevel(x: number, z: number, ground: number): number {
+  // Never far below, or the jump would show as specks along the edges of triangles.
+  const none = ground - 0.6;
+  if (ground > UPPER - STREAM.depth - 0.1) return beyondStream(x, z) < 1.6 ? UPPER : none;
+  // Not on the cliff between the two.
+  if (ground > LOWER + 1) return none;
+  const at = placeOnRiver(x, z, place);
+  return at && at.beyond < BANK.width * 0.95 ? LOWER : none;
+}
+
 export interface WaterReading {
   /** Height of the surface, waves included. */
   surface: number;

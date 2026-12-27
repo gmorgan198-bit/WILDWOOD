@@ -1,7 +1,7 @@
 import { BufferGeometry, Float32BufferAttribute, IcosahedronGeometry, Vector3 } from 'three';
 import type { Limb } from './limb';
 import { GROUND_SEGMENTS, GROUND_SIZE, rollingHeight } from './layout';
-import { shapeGround } from './river';
+import { shapeGround, waterLevel } from './river';
 
 /** How many times finer the ground is along the river. */
 const FINE = 4;
@@ -23,6 +23,7 @@ export function createGroundGeometry(river = true): BufferGeometry {
   };
 
   const positions: number[] = [];
+  const levels: number[] = [];
   const index: number[] = [];
   const known = new Map<number, number>();
   /** Points are shared, on a grid as fine as the finest part. */
@@ -34,7 +35,9 @@ export function createGroundGeometry(river = true): BufferGeometry {
     const iz = Math.min(Math.floor(fz / FINE), GROUND_SEGMENTS - 1);
     const [x, z] = [Math.fround((fx * cell) / FINE - half), Math.fround((fz * cell) / FINE - half)];
     found = positions.length / 3;
-    positions.push(x, shape(x, z, flat(ix, iz, fx / FINE - ix, fz / FINE - iz)), z);
+    const height = shape(x, z, flat(ix, iz, fx / FINE - ix, fz / FINE - iz));
+    positions.push(x, height, z);
+    levels.push(river ? waterLevel(x, z, height) : height - 0.6);
     known.set(key, found);
     return found;
   };
@@ -48,9 +51,28 @@ export function createGroundGeometry(river = true): BufferGeometry {
     }
     return false;
   };
+  const split = Array.from({ length: GROUND_SEGMENTS ** 2 }, (_, i) => shaped(i % GROUND_SEGMENTS, Math.floor(i / GROUND_SEGMENTS)));
+  const isSplit = (ix: number, iz: number): boolean => ix >= 0 && ix < GROUND_SEGMENTS && split[iz * GROUND_SEGMENTS + ix] === true;
   for (let iz = 0; iz < GROUND_SEGMENTS; iz++) {
     for (let ix = 0; ix < GROUND_SEGMENTS; ix++) {
-      const size = shaped(ix, iz) ? 1 : FINE;
+      const size = isSplit(ix, iz) ? 1 : FINE;
+      const beside = [isSplit(ix - 1, iz), isSplit(ix, iz + 1), isSplit(ix + 1, iz), isSplit(ix, iz - 1)];
+      if (size === FINE && beside.includes(true)) {
+        // Fan out from the middle to meet every point of a finer neighbour, or pinholes show.
+        // The middle is on the fold between the two flat triangles, so the shape is the same.
+        const [x, z] = [ix * FINE, iz * FINE];
+        const corners: [number, number][] = [[x, z], [x, z + FINE], [x + FINE, z + FINE], [x + FINE, z]];
+        const middle = point(x + FINE / 2, z + FINE / 2);
+        corners.forEach(([fx, fz], side) => {
+          const [tx, tz] = corners[(side + 1) % 4] as [number, number];
+          const stops = beside[side] ? FINE : 1;
+          for (let k = 0; k < stops; k++) {
+            const edge = (part: number): number => point(fx + ((tx - fx) * part) / stops, fz + ((tz - fz) * part) / stops);
+            index.push(middle, edge(k), edge(k + 1));
+          }
+        });
+        continue;
+      }
       for (let fz = iz * FINE; fz < (iz + 1) * FINE; fz += size) {
         for (let fx = ix * FINE; fx < (ix + 1) * FINE; fx += size) {
           const [a, b, c, d] = [point(fx, fz), point(fx, fz + size), point(fx + size, fz + size), point(fx + size, fz)];
@@ -61,6 +83,7 @@ export function createGroundGeometry(river = true): BufferGeometry {
   }
   const geometry = new BufferGeometry();
   geometry.setAttribute('position', new Float32BufferAttribute(positions, 3));
+  geometry.setAttribute('level', new Float32BufferAttribute(levels, 1));
   geometry.setIndex(index);
   geometry.computeVertexNormals();
   return geometry;

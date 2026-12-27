@@ -78,7 +78,7 @@ export class Membrane {
   update(body: Object3D, view: CharacterView, seconds: number): void {
     const { ground, rise, fall, swing } = config.spread;
     const { glide } = view;
-    const wanted = glide.active ? Math.max(glide.open, this.spread) : view.swing.vine ? swing : view.grounded || view.climb.phase !== 'off' || view.state === 'crouch' ? ground : view.verticalSpeed > 0 ? rise : fall;
+    const wanted = glide.active ? Math.max(glide.open, this.spread) : view.swing.vine ? swing : view.swim.active || view.grounded || view.climb.phase !== 'off' || view.state === 'crouch' ? ground : view.verticalSpeed > 0 ? rise : fall;
     this.spread = MathUtils.damp(this.spread, wanted, wanted > this.spread ? config.rate.open : config.rate.fold, seconds);
     this.clock += seconds;
     this.toBody.copy(body.matrixWorld).invert();

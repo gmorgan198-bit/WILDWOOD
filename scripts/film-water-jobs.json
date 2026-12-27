@@ -1,0 +1,6 @@
+[
+  {"name": "paddle", "at": [-6, -0.8, -26], "yaw": -1.6, "camYaw": -1.6, "script": [{"f": 5, "y": 1}], "start": 90, "every": 4, "frames": 12, "view": [0.1, -0.05, 1.7], "size": [380, 280], "cols": 4},
+  {"name": "tread", "at": [-36, -0.8, -25], "yaw": 0, "camYaw": 0, "script": [], "start": 120, "every": 12, "frames": 8, "view": [1.2, -0.1, 1.6], "size": [380, 280], "cols": 4},
+  {"name": "under", "at": [-6, -0.8, -26], "yaw": -1.6, "camYaw": -1.6, "script": [{"f": 5, "crouchHeld": true}, {"f": 60, "crouchHeld": false, "y": 1, "sprint": true}], "start": 100, "every": 4, "frames": 12, "view": [0.1, 0.05, 1.9], "size": [380, 280], "cols": 4},
+  {"name": "turn", "at": [-6, -0.8, -26], "yaw": -1.6, "camYaw": -1.6, "script": [{"f": 5, "y": 1}, {"f": 60, "x": 1, "y": 0.2}], "start": 60, "every": 6, "frames": 8, "view": [-1.6, 1.2, 1.9], "size": [380, 280], "cols": 4}
+]

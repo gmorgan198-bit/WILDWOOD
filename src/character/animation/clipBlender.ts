@@ -6,7 +6,7 @@ import type { CreatureRig } from './creatureRig';
 const NAMES = ['idle', 'walk', 'jog', 'sprint', 'charge', 'launch', 'bound', 'leap', 'fall', 'land',
   'cling', 'climb', 'climbDown', 'climbLeft', 'climbRight', 'scramble', 'grab',
   'poise', 'balance', 'lurk', 'crawl', 'descend', 'pivot', 'pullUp',
-  'glide', 'dive', 'flare', 'swing'] as const;
+  'glide', 'dive', 'flare', 'swing', 'paddle', 'tread', 'undulate', 'hover'] as const;
 type ClipName = (typeof NAMES)[number];
 type Weights = Record<ClipName, number>;
 const GAITS = ['walk', 'jog', 'sprint', 'charge'] as const;
@@ -76,6 +76,13 @@ export class ClipBlender {
     const wanted = zero();
     if (view.swing.vine) {
       wanted.swing = 1;
+    } else if (view.swim.active) {
+      const { under, effort } = view.swim;
+      const working = MathUtils.smoothstep(effort, 0.05, 0.3);
+      wanted.undulate = under * working;
+      wanted.hover = under * (1 - working);
+      wanted.paddle = (1 - under) * working;
+      wanted.tread = (1 - under) * (1 - working);
     } else if (view.glide.active) {
       this.chooseGlide(wanted, view);
       // Swings upright to meet a vine.
@@ -243,7 +250,7 @@ export class ClipBlender {
     this.sinceTree = view.climb.phase === 'off' ? this.sinceTree + seconds : 0;
     const leaving = this.sinceTree < config.climb.leaveSeconds && !view.grounded;
     const onBranch = view.climb.onBranch && view.climb.phase !== 'windUp';
-    const rate = view.glide.active || view.swing.vine ? glide : onBranch ? config.branch.blendRate : leaving ? config.climb.blendRate : view.state === 'crouch' ? launch : view.grounded && !touchingDown ? ground : air;
+    const rate = view.swim.active ? config.swim.blendRate : view.glide.active || view.swing.vine ? glide : onBranch ? config.branch.blendRate : leaving ? config.climb.blendRate : view.state === 'crouch' ? launch : view.grounded && !touchingDown ? ground : air;
     let total = 0;
     for (const name of NAMES) {
       this.weights[name] = MathUtils.damp(this.weights[name], wanted[name], rate, seconds);
@@ -274,6 +281,7 @@ export class ClipBlender {
     for (const name of ['idle', 'fall', 'cling', 'poise', 'lurk', 'glide', 'dive', 'flare'] as const) {
       this.setTime(name, (this.clock / this.actions[name].getClip().duration) % 1);
     }
+    for (const name of ['paddle', 'tread', 'undulate', 'hover'] as const) this.setTime(name, view.swim.stroke);
     if (view.state === 'crouch') {
       this.setTime('launch', Math.min(view.launchProgress, 0.999));
       this.setTime('bound', Math.min(view.launchProgress, 0.999));
