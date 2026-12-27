@@ -30,6 +30,7 @@ async function start(): Promise<void> {
     jump: element<HTMLButtonElement>('jump'),
     sprint: element<HTMLButtonElement>('sprint'),
     action: element<HTMLButtonElement>('action'),
+    crouch: element<HTMLButtonElement>('crouch'),
   }, preferences);
 
   const game = await Game.create(input, preferences);

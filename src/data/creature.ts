@@ -34,11 +34,53 @@ export const creatureConfig = {
       restless: 0.075, stepSeconds: 0.26, stepLift: 0.03,
       /** A holding paw stretched further than this lets go. */
       stretch: 0.075,
+      /** In a planned move, one whose limb falls this far short lets go early. */
+      freedAt: 0.02,
       /** So does one whose limb falls this far short of its hold. */
       short: 0.006,
       settle: 13,
     },
   },
+  /**
+   * On branches. The gaits are the ground ones plus two of their own. Each entry gives
+   * the clip's speed, and when each paw holds, as set in motion.py.
+   */
+  branch: {
+    gaits: {
+      walk: { speed: 0.469, duty: 0.64, hind: [0, 0.5], fore: [0.2, 0.7] },
+      jog: { speed: 1.45, duty: 0.42, hind: [0, 0.5], fore: [0.49, 0.99] },
+      sprint: { speed: 4.805, duty: 0.165, hind: [0, 0.08], fore: [0.45, 0.56] },
+      balance: { speed: 0.232, duty: 0.76, hind: [0, 0.5], fore: [0.24, 0.74] },
+      crawl: { speed: 0.291, duty: 0.74, hind: [0, 0.5], fore: [0.24, 0.74] },
+    },
+    /** Bark covered by one cycle of the head-first clip, and its share of paws down. */
+    descend: { cycle: 0.316, duty: 0.76 },
+    blendRate: 10,
+    /** Paws are locked to the bark once one gait has this much of the say. */
+    lockShare: 0.8,
+    /** Resting pads from the middle of the soles: outwards and forwards. */
+    stand: { fore: [0.07, 0.189], hind: [0.076, -0.164], narrow: 0.034 },
+    cling: { fore: [0.124, 0.24], hind: [0.128, -0.146] },
+    /** Seconds a landing has to last to need the extra bound. */
+    scrambleOver: 0.42,
+    /**
+     * When each paw steps during a planned move: from, to, and the moment whose body
+     * position it steps towards. The right paw follows the left by `lag`: fore, then hind.
+     */
+    steps: {
+      flip: { lag: [0.24, -0.24], lift: 0.045, fore: [[0.02, 0.26, 0.5], [0.5, 0.74, 1]], hind: [[0.27, 0.5, 0.55], [0.74, 0.97, 1]] },
+      turn: { lag: [0.05, 0.22], lift: 0.05, fore: [[0.12, 0.84, 1]], hind: [[0.27, 0.48, 1]] },
+      pullUp: { lag: [0.09, 0.12], lift: 0.05, fore: [[0.05, 0.4, 0.62], [0.62, 0.84, 1]], hind: [[0.36, 0.76, 1]] },
+      stepDown: { lag: [0.1, 0.1], lift: 0.04, fore: [[0.42, 0.76, 1]], hind: [[0.1, 0.5, 1]] },
+      settle: { lag: [0.07, 0.07], lift: 0.01, fore: [[0, 0.34, 1]], hind: [[0.08, 0.6, 1]] },
+      /** A landing that has to scramble along: one bound on the way. */
+      scramble: { lag: [0.05, 0.05], lift: 0.03, fore: [[0, 0.24, 0.32], [0.34, 0.76, 1]], hind: [[0.14, 0.44, 0.54], [0.56, 0.94, 1]] },
+      dropOff: { lag: [0, 0], lift: 0, fore: [], hind: [] },
+    },
+    /** Progress through dropping off when the paws let go. */
+    dropOff: { fore: 0.5, hind: 0.14 },
+  },
+  tailGuard: { clear: 0.032, rate: 18, fastest: 2, outward: 1.5 },
   /** How fast clip weights move to their targets, per second. */
   blendRate: { ground: 9, launch: 34, air: 20 },
   /** Gallop phase where the forepaws touch down, so running landings flow on. */

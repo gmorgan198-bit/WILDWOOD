@@ -2,7 +2,9 @@
  * Drives the real movement code through set pieces without a browser and fails
  * if the feel or stability numbers drift. Run with: npm run check:movement
  */
+import fs from 'node:fs';
 import { createServer } from 'vite';
+import { NOTE_EVERY, playApproved } from './approved-moves.mjs';
 
 const vite = await createServer({ server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom', logLevel: 'error' });
 const load = (path) => vite.ssrLoadModule(path);
@@ -212,6 +214,18 @@ try {
       place.copy(c.root); turned.copy(c.attitude);
     }, { seen });
   };
+  { // The approved ground movement and trunk climbing, step for step.
+    const file = new URL('./approved-moves.json', import.meta.url);
+    const now = playApproved({ settled, mounted, still, trunks, DT });
+    if (process.argv.includes('--record-approved')) fs.writeFileSync(file, JSON.stringify(now).replaceAll('],["', '],\n["'));
+    const approved = JSON.parse(fs.readFileSync(file, 'utf8'));
+    let notes = 0, first = null, states = new Set();
+    for (const [scene, list] of Object.entries(approved)) list.forEach((note, i) => {
+      notes++; states.add(note[0]);
+      if (!first && JSON.stringify(note) !== JSON.stringify(now[scene]?.[i])) first = `${scene} at ${((i * NOTE_EVERY) / 60).toFixed(1)} s: ${note} became ${now[scene]?.[i]}`;
+    });
+    check('approved movement is unchanged', first === null, first ?? `${notes} moments match, ${states.size} states`);
+  }
   { // Every tree, from every side: on, up to the top, and never off the bark.
     let failed = 0, off = 0, step = 0, turn = 0, jolt = 0, tops = [];
     for (const trunk of trunks) for (let side = 0; side < 6; side++) {
@@ -306,6 +320,193 @@ try {
     let most = 0;
     for (const limb of limbs) for (const { centre } of limb.samples) most = Math.max(most, index.near(centre).length);
     check('only nearby limbs are looked at', index.near(new Vector3(20, 0, 20)).length === 0 && most < limbs.length, `at most ${most} of ${limbs.length}`);
+  }
+  // ---- branches ----
+  const { branchConfig } = await load('/src/data/branches.ts');
+  const { junctions } = index;
+  const branches = junctions.map(({ branch }) => branch);
+  /** World directions along a branch: out towards the tip, or in towards the trunk. */
+  const along = (c, way, push = 1, more = {}) => {
+    const limb = c.branch.limb;
+    const { axis } = limb ? limb.at(limb.nearest(c.position), { centre: new Vector3(), axis: new Vector3(), radius: 0 }) : { axis: new Vector3() };
+    const flat = Math.hypot(axis.x, axis.z) || 1;
+    return { ...still, x: (way * push * axis.x) / flat, z: (way * push * axis.z) / flat, ...more };
+  };
+  /** Climbs to beside a branch, a turn of `side` radians round the trunk from it, then steers onto it. */
+  const pulledUp = ({ trunk, branch, out: away, top }, side, look, rise = 0.1) => {
+    const c = mounted(trunk, Math.atan2(away.x, away.z) + side);
+    c.climber.along = trunk.nearest(top.clone().setY(top.y - rise));
+    c.climber.moveBy(0, 0);
+    run(c, 0.1, () => on(c, 0, 0));
+    const watching = look && watch(c);
+    for (let i = 0; i < 120 && !c.branch.active; i++) { c.step(on(c, side > 0 ? -1 : 1, 0), DT); watching?.(); }
+    run(c, 1, still, watching);
+    return Object.assign(c, { seen: watching?.seen, on: c.branch.limb === branch });
+  };
+  const offTop = ({ branch: { limb, centre } }) => Math.abs(limb.surface(centre, bark, out) - climbingConfig.bodyHeight);
+  const smooth = ({ step, turn, jolt }) => step < 0.06 && turn < 0.14 && jolt < 0.02;
+  const tell = ({ step, turn, jolt }) => `largest step ${step.toFixed(3)} m, turn ${((turn * 180) / Math.PI).toFixed(1)} degrees, jolt ${jolt.toFixed(3)} m`;
+  { // Up from both sides of every branch.
+    let got = 0, tries = 0, worst = { step: 0, turn: 0, jolt: 0 };
+    for (const junction of junctions) for (const side of [-1.2, 1.2]) {
+      tries++;
+      const c = pulledUp(junction, side, true);
+      if (c.on && c.state === 'perch') got++; else console.log('      missed', junction.branch.data.name, side, c.state);
+      for (const key of Object.keys(worst)) worst[key] = Math.max(worst[key], c.seen[key]);
+    }
+    check('pulls up onto every branch', got === tries, `${got} of ${tries}`);
+    check('pulling up never snaps', smooth(worst), tell(worst));
+  }
+  { // Along every branch and back, then onto the trunk again.
+    let tips = 0, back = 0, off = 0, fell = 0, worst = { step: 0, turn: 0, jolt: 0 }, fast = 0, tooFast = 0;
+    for (const junction of junctions) for (const sprint of [false, true]) {
+      const c = pulledUp(junction, 1.2), look = watch(c);
+      const each = () => {
+        look();
+        if (!c.branch.active) return;
+        if (c.branch.phase === 'hold') off = Math.max(off, offTop(c));
+        const { radius } = c.branch.limb.at(c.branch.along, { centre: new Vector3(), axis: new Vector3(), radius: 0 });
+        fast = Math.max(fast, c.branch.forwardSpeed);
+        if (radius < 0.07) tooFast = Math.max(tooFast, c.branch.forwardSpeed);
+      };
+      run(c, 14, () => along(c, 1, 1, { sprint }), each);
+      if (c.state === 'perch' && c.branch.along > junction.branch.climbEnd - 0.2) tips++;
+      run(c, 14, () => (c.branch.active ? along(c, -1, 1, { sprint }) : still), each);
+      if (c.climber.limb === junction.trunk && c.state === 'cling') back++;
+      else console.log('      not back', junction.branch.data.name, c.state);
+      if (c.grounded || (!c.climber.active && !c.branch.active)) fell++;
+      for (const key of Object.keys(worst)) worst[key] = Math.max(worst[key], look.seen[key]);
+    }
+    const all = junctions.length * 2;
+    check('walks and runs to every tip', tips === all, `${tips} of ${all}`);
+    check('turns round and climbs back onto the trunk', back === all && fell === 0, `${back} of ${all}, ${fell} fell`);
+    check('stays on top of the bark', off < 0.012, `off by ${(off * 1000).toFixed(1)} mm`);
+    check('runs only where it is thick', fast > 2.8 && tooFast < 0.55, `${fast.toFixed(1)} m/s at most, ${tooFast.toFixed(2)} m/s where thin`);
+    check('never snaps along a branch', worst.step < 0.075 && worst.turn < 0.14 && worst.jolt < 0.02, tell(worst));
+  }
+  { // Rest, crouch, crawl, and a stick held sideways.
+    const c = pulledUp(junctions[0], 1.2), from = c.position.clone();
+    run(c, 10, still);
+    check('rests on a branch without slipping', c.state === 'perch' && c.position.distanceTo(from) < 1e-6, `${c.position.distanceTo(from).toExponential(1)} m in 10 s`);
+    c.step({ ...still, crouchPressed: true }, DT);
+    run(c, 0.3, still);
+    const low = c.state;
+    run(c, 1.5, () => along(c, 1));
+    const speed = c.branch.forwardSpeed, crawling = c.state;
+    c.step({ ...still, crouchPressed: true }, DT);
+    run(c, 0.8, still);
+    check('crouches, crawls and stands', low === 'lurk' && crawling === 'crawl' && c.state === 'perch', `crawls at ${speed.toFixed(2)} m/s`);
+    const at = c.position.clone();
+    run(c, 3, () => { const { x, z } = along(c, 1); return { ...still, x: z, z: -x }; });
+    check('a sideways stick never walks it off', c.branch.active && c.position.distanceTo(at) < 0.01, `moved ${(c.position.distanceTo(at) * 100).toFixed(1)} cm`);
+  }
+  { // Holding down turns head-first, walks down and steps off facing away. A short pull does not turn it.
+    let down = 0, worst = { step: 0, turn: 0, jolt: 0 }, speed = 0, returned = 0, tapped = 0;
+    for (const trunk of trunks) for (let side = 0; side < 4; side++) {
+      const c = mounted(trunk, 0.4 + side * 1.57);
+      run(c, 1.6, () => on(c, 0, 1));
+      run(c, 0.3, () => on(c, 0, -1));
+      run(c, 0.1, () => on(c, 0, 0));
+      if (!c.climber.headFirst) tapped++;
+      const look = watch(c);
+      run(c, 1.6, () => on(c, 0, -1), look);
+      if (c.climber.headFirst) returned++;
+      speed = Math.max(speed, c.climber.forwardSpeed);
+      run(c, 6, () => (c.climber.active ? on(c, 0, -1) : still), look);
+      const { centre } = trunk.samples[2];
+      if (c.grounded && c.state === 'idle' && Math.sin(c.yaw) * (c.position.x - centre.x) + Math.cos(c.yaw) * (c.position.z - centre.z) > 0) down++;
+      for (const key of Object.keys(worst)) worst[key] = Math.max(worst[key], look.seen[key]);
+    }
+    check('a short pull still backs down', tapped === 12, `${tapped} of 12`);
+    check('holding down goes head-first to the ground', returned === 12 && down === 12, `${returned} turned, ${down} walked off, ${speed.toFixed(2)} m/s`);
+    check('head-first never snaps', smooth(worst), tell(worst));
+    const c = mounted(trunks[0], 1);
+    run(c, 2, () => on(c, 0, 1));
+    run(c, 1.6, () => on(c, 0, -1));
+    const over = c.climber.headFirst;
+    run(c, 1.6, () => on(c, 0, 1));
+    check('pushing up turns it upright again', over && !c.climber.headFirst && c.state === 'climb', c.state);
+  }
+  { // Jumps between branches: helped when nearly right, untouched otherwise, never a snap.
+    const { aimAtBranch } = await load('/src/character/branchAim.ts');
+    let reachable = 0, made = 0, bent = 0, lost = 0, tries = 0, step = 0, turn = 0, links = new Set(), missed = [];
+    for (const junction of junctions) {
+      const start = pulledUp(junction, 1.2);
+      for (let place = 0; place < 6; place++) {
+        for (let a = 0; a < 24; a++) {
+          const yaw = (a / 24) * Math.PI * 2;
+          const c = start, walker = c.branch;
+          const c2 = spawn();
+          c2.branch.enter(junction.branch);
+          c2.branch.phase = 'hold';
+          c2.branch.along = MathUtils.lerp(walker.nearEnd(1), walker.tipEnd(1), place / 5);
+          c2.branch.facing = 1;
+          c2.branch.poseAt(c2.branch.along, 1, c2.branch);
+          c2.grounded = false;
+          c2.step(still, DT);
+          const push = { ...still, x: Math.sin(yaw), z: Math.cos(yaw) };
+          const aim = aimAtBranch(physics, index, junction.branch, c2.position, yaw, 3.1, true);
+          const look = watch(c2);
+          c2.step({ ...push, jumpPressed: true, jumpHeld: true }, DT);
+          let landed = null;
+          run(c2, 2.4, () => (landed ? still : push), () => { look(); if (!landed && (c2.onTree && c2.branch.phase !== 'windUp' || c2.grounded)) landed = c2.branch.limb?.data.name ?? c2.climber.limb?.data.name ?? 'ground'; });
+          tries++;
+          step = Math.max(step, look.seen.step); turn = Math.max(turn, look.seen.turn);
+          if (!c2.onTree && !c2.grounded) lost++;
+          if (!aim) continue;
+          reachable++;
+          bent = Math.max(bent, Math.abs(Math.atan2(Math.sin(Math.atan2(aim.x, aim.z) - yaw), Math.cos(Math.atan2(aim.x, aim.z) - yaw))));
+          if (branches.some((b) => b !== junction.branch && b.data.name === landed)) { made++; links.add(`${junction.branch.data.name} > ${landed}`); } else missed.push(`${junction.branch.data.name} > ${landed}`);
+        }
+      }
+    }
+    check('helped jumps land on a branch', reachable > 20 && made / reachable > 0.97, `${made} of ${reachable}, linking ${links.size} pairs${missed.length ? `, missed ${missed}` : ''}`);
+    check('help only bends a jump slightly', bent <= branchConfig.aim.angle + 1e-6, `at most ${((bent * 180) / Math.PI).toFixed(0)} degrees`);
+    check('every jump ends safely', lost === 0, `${tries} jumps, ${lost} never came down`);
+    check('jumping and landing never snap', step < 0.3 && turn < 0.3, `largest step ${step.toFixed(3)} m, turn ${((turn * 180) / Math.PI).toFixed(1)} degrees`);
+  }
+  { // Dropping off comes down clear of the branch.
+    let down = 0, step = 0, turn = 0;
+    for (const junction of junctions) {
+      const c = pulledUp(junction, 1.2);
+      run(c, 1, () => along(c, 1));
+      run(c, 0.4, still);
+      const look = watch(c), height = c.position.y;
+      c.step({ ...still, actionPressed: true }, DT);
+      run(c, 2.5, still, look);
+      if ((c.grounded || c.onTree) && c.position.y < height - 0.5) down++;
+      step = Math.max(step, look.seen.step); turn = Math.max(turn, look.seen.turn);
+    }
+    check('drops off a branch and lands', down === junctions.length && step < 0.3 && turn < 0.25, `${down} of ${junctions.length}, largest step ${step.toFixed(3)} m, turn ${((turn * 180) / Math.PI).toFixed(1)} degrees`);
+  }
+  { // Five minutes of frantic play up in the branches.
+    let seed = 23;
+    const random = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    let c = pulledUp(junctions[0], 1.2), intent = still, press = {}, step = 0, turn = 0, inside = 9, bad = 0, aloft = 0, flips = 0;
+    const last = c.root.clone(), turned = c.attitude.clone(), seen = new Set();
+    for (let i = 0; i < 300 * 60; i++) {
+      if (c.grounded && i % 60 === 0) { c = pulledUp(junctions[Math.floor(random() * junctions.length)], random() < 0.5 ? 1.2 : -1.2); last.copy(c.root); turned.copy(c.attitude); }
+      press = {};
+      if (i % 25 === 0) {
+        const a = random() * Math.PI * 2, push = random() < 0.15 ? 0 : 0.3 + random() * 0.7;
+        intent = { ...still, x: Math.sin(a) * push, z: Math.cos(a) * push, stickX: random() * 2 - 1, stickY: random() * 2 - 1, viewYaw: c.yaw, sprint: random() < 0.4, jumpHeld: random() < 0.5 };
+        press = { jumpPressed: random() < 0.1, actionPressed: random() < 0.04, crouchPressed: random() < 0.1 };
+      }
+      c.step({ ...intent, ...press }, DT);
+      step = Math.max(step, c.root.distanceTo(last)); last.copy(c.root);
+      // A leap off a trunk, turned more than half round in the air, flips over. Approved in 3A, so counted here, not failed.
+      const swung = c.attitude.angleTo(turned);
+      if (swung > 0.35 && !c.onTree && !c.offBranch) flips++; else turn = Math.max(turn, swung);
+      turned.copy(c.attitude);
+      seen.add(c.state);
+      if (c.branch.active) aloft++;
+      const middle = c.position.clone().setY(c.position.y + climbingConfig.bodyHeight);
+      for (const limb of limbs) inside = Math.min(inside, limb.gap(middle));
+      if (!Number.isFinite(c.position.x + c.attitude.w) || c.position.y < -3) bad++;
+    }
+    check('random branch play: never inside a limb', bad === 0 && inside > 0.05, `middle never nearer than ${inside.toFixed(2)} m, ${((aloft / 18000) * 100).toFixed(0)}% of the time on a branch`);
+    check('random branch play: no snapping', step < 0.42 && turn < 0.35, `largest step ${step.toFixed(3)} m, turn ${((turn * 180) / Math.PI).toFixed(1)} degrees, leaps off a trunk that flipped as in 3A: ${flips}`);
+    check('random branch play: every state seen', ['pullUp', 'perch', 'balance', 'walk', 'lurk', 'crawl', 'turn', 'land', 'crouch', 'dismount'].every((x) => seen.has(x)), `${seen.size} states`);
   }
   { // Three minutes of frantic climbing: never through the bark, never lost.
     let seed = 5;

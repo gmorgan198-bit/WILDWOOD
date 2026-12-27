@@ -4,12 +4,16 @@ import type { CharacterView } from '../character';
 import type { CreatureRig } from './creatureRig';
 
 const NAMES = ['idle', 'walk', 'jog', 'sprint', 'charge', 'launch', 'bound', 'leap', 'fall', 'land',
-  'cling', 'climb', 'climbDown', 'climbLeft', 'climbRight', 'scramble', 'grab'] as const;
+  'cling', 'climb', 'climbDown', 'climbLeft', 'climbRight', 'scramble', 'grab',
+  'poise', 'balance', 'lurk', 'crawl', 'descend', 'pivot', 'pullUp'] as const;
 type ClipName = (typeof NAMES)[number];
 type Weights = Record<ClipName, number>;
 const GAITS = ['walk', 'jog', 'sprint', 'charge'] as const;
 
-const CLIMBS = ['climb', 'climbDown', 'climbLeft', 'climbRight', 'scramble'] as const;
+const BRANCH_GAITS = ['walk', 'jog', 'sprint', 'balance', 'crawl'] as const;
+export type BranchGait = (typeof BRANCH_GAITS)[number];
+
+const CLIMBS = ['climb', 'climbDown', 'climbLeft', 'climbRight', 'scramble', 'descend'] as const;
 
 const zero = (): Weights => Object.fromEntries(NAMES.map((name) => [name, 0])) as Weights;
 
@@ -21,7 +25,8 @@ export class ClipBlender {
   private readonly mixer: AnimationMixer;
   private readonly actions: Record<ClipName, AnimationAction>;
   private readonly weights: Weights = { ...zero(), idle: 1 };
-  private stride = 0;
+  /** 0..1 through one stride on the ground or along a branch. */
+  stride = 0;
   /** 0..1 through one climbing cycle. */
   climbStride = 0;
   /** Share of the climb that is a scramble. */
@@ -56,6 +61,7 @@ export class ClipBlender {
     }
     this.easeWeights(this.chooseWeights(view, seconds), view, seconds);
     if (view.climb.phase === 'off') this.advanceStride(view.speed, seconds);
+    else if (view.climb.onBranch) this.advanceBranchStride(view.speed, seconds);
     this.setTimes(view, seconds);
 
     this.rig.restoreClean();
@@ -65,7 +71,11 @@ export class ClipBlender {
 
   private chooseWeights(view: CharacterView, seconds: number): Weights {
     const wanted = zero();
-    if (view.climb.phase !== 'off' && view.climb.phase !== 'windUp') {
+    if (view.climb.phase === 'move') {
+      this.chooseMove(wanted, view);
+    } else if (view.climb.onBranch && view.climb.phase === 'hold') {
+      this.chooseBranch(wanted, view);
+    } else if (view.climb.phase !== 'off' && view.climb.phase !== 'windUp') {
       this.chooseClimb(wanted, view, seconds);
     } else if (view.state === 'crouch') {
       wanted.bound = MathUtils.smoothstep(view.speed, 1.2, 3);
@@ -88,6 +98,75 @@ export class ClipBlender {
     return wanted;
   }
 
+  /** Planned moves. Each fades into the pose it ends in before it is over. */
+  private chooseMove(wanted: Weights, { climb }: CharacterView): void {
+    const { move, progress, narrow } = climb;
+    const ending = MathUtils.smoothstep(progress, 0.7, 1);
+    const still = climb.crouched ? 'lurk' : 'idle';
+    switch (move?.kind) {
+      case 'flip': wanted.cling = 1; return;
+      case 'turn': {
+        const rear = Math.sin(Math.PI * progress) * (climb.crouched ? 0.45 : 1);
+        wanted.pivot = rear;
+        this.rest(wanted, 1 - rear, narrow, still);
+        return;
+      }
+      case 'pullUp': case 'stepDown': wanted.pullUp = 1 - ending; break;
+      case 'settle': wanted.land = 1 - ending; break;
+      case 'dropOff': wanted.fall = MathUtils.smoothstep(progress, 0.3, 1); this.rest(wanted, 1 - wanted.fall, 0, 'lurk'); return;
+    }
+    this.rest(wanted, ending, narrow, still);
+  }
+
+  private rest(wanted: Weights, share: number, narrow: number, still: 'idle' | 'lurk'): void {
+    if (still === 'lurk') wanted.lurk += share;
+    else {
+      wanted.poise += share * narrow;
+      wanted.idle += share * (1 - narrow);
+    }
+  }
+
+  private chooseBranch(wanted: Weights, { climb, speed }: CharacterView): void {
+    const { crouched, narrow } = climb;
+    const [slow, moving] = config.gaitBlend.idleToWalk;
+    const going = MathUtils.smoothstep(speed, slow, moving);
+    this.rest(wanted, 1 - going, narrow, crouched ? 'lurk' : 'idle');
+    if (crouched) {
+      wanted.crawl = going;
+      return;
+    }
+    const { walkToJog, jogToSprint } = config.gaitBlend;
+    const jogging = MathUtils.smoothstep(speed, walkToJog[0], walkToJog[1]);
+    const sprinting = MathUtils.smoothstep(speed, jogToSprint[0], jogToSprint[1]);
+    const walking = going * (1 - jogging);
+    wanted.balance = walking * narrow;
+    wanted.walk = walking * (1 - narrow);
+    wanted.jog = going * jogging * (1 - sprinting);
+    wanted.sprint = going * jogging * sprinting;
+  }
+
+  /** The gait that has most of the say on a branch, if one clearly has. */
+  get branchGait(): BranchGait | null {
+    let total = 0;
+    let best: BranchGait = 'walk';
+    for (const gait of BRANCH_GAITS) {
+      total += this.weights[gait];
+      if (this.weights[gait] > this.weights[best]) best = gait;
+    }
+    return total > 0.05 && this.weights[best] / total > config.branch.lockShare ? best : null;
+  }
+
+  private advanceBranchStride(speed: number, seconds: number): void {
+    let rate = 0;
+    let total = 0;
+    for (const gait of BRANCH_GAITS) {
+      const weight = this.weights[gait];
+      rate += (weight * speed) / config.branch.gaits[gait].speed / this.actions[gait].getClip().duration;
+      total += weight;
+    }
+    if (total > 0) this.stride = (this.stride + (rate / total) * seconds) % 1;
+  }
+
   /**
    * Each clip covers a known stretch of bark a cycle, so its share is the share of
    * the real movement it accounts for. That keeps diagonals from slipping too.
@@ -105,7 +184,9 @@ export class ClipBlender {
     const { cycle, slowest, toScramble } = config.climb;
     const { forward, left } = climb;
     this.scrambling = MathUtils.smoothstep(forward, toScramble[0], toScramble[1]);
-    const ahead = forward > 0 ? MathUtils.lerp(cycle.climb, cycle.scramble, this.scrambling) : cycle.climbDown;
+    const onwards = climb.headFirst ? 'descend' : 'climb';
+    const steady = climb.headFirst ? config.branch.descend.cycle : cycle.climb;
+    const ahead = forward > 0 ? MathUtils.lerp(steady, cycle.scramble, this.scrambling) : cycle.climbDown;
     const alongShare = Math.abs(forward) / ahead;
     const sideShare = Math.abs(left) / cycle.side;
     const total = alongShare + sideShare;
@@ -114,7 +195,7 @@ export class ClipBlender {
       this.climbStride = (this.climbStride + rate * seconds) % 1;
       if (forward > 0) {
         wanted.scramble = (alongShare / rate) * this.scrambling;
-        wanted.climb = (alongShare / rate) * (1 - this.scrambling);
+        wanted[onwards] = (alongShare / rate) * (1 - this.scrambling);
       } else {
         wanted.climbDown = alongShare / rate;
       }
@@ -144,7 +225,8 @@ export class ClipBlender {
     // From the last grip until well clear of the tree, poses change gently.
     this.sinceTree = view.climb.phase === 'off' ? this.sinceTree + seconds : 0;
     const leaving = this.sinceTree < config.climb.leaveSeconds && !view.grounded;
-    const rate = leaving ? config.climb.blendRate : view.state === 'crouch' ? launch : view.grounded && !touchingDown ? ground : air;
+    const onBranch = view.climb.onBranch && view.climb.phase !== 'windUp';
+    const rate = onBranch ? config.branch.blendRate : leaving ? config.climb.blendRate : view.state === 'crouch' ? launch : view.grounded && !touchingDown ? ground : air;
     let total = 0;
     for (const name of NAMES) {
       this.weights[name] = MathUtils.damp(this.weights[name], wanted[name], rate, seconds);
@@ -168,9 +250,11 @@ export class ClipBlender {
 
   private setTimes(view: CharacterView, seconds: number): void {
     for (const gait of GAITS) this.setTime(gait, this.stride);
+    this.setTime('balance', this.stride);
+    this.setTime('crawl', this.stride);
     for (const climb of CLIMBS) this.setTime(climb, this.climbStride);
     if (view.climb.phase === 'grab') this.setTime('grab', Math.min(view.climb.progress, 0.999));
-    for (const name of ['idle', 'fall', 'cling'] as const) {
+    for (const name of ['idle', 'fall', 'cling', 'poise', 'lurk'] as const) {
       this.setTime(name, (this.clock / this.actions[name].getClip().duration) % 1);
     }
     if (view.state === 'crouch') {
@@ -188,6 +272,9 @@ export class ClipBlender {
     } else {
       this.flight = 0;
     }
+    const { move, progress } = view.climb;
+    if (move?.kind === 'turn') this.setTime('pivot', Math.min(progress, 0.999));
+    if (move?.kind === 'pullUp' || move?.kind === 'stepDown') this.setTime('pullUp', Math.min(progress, 0.999));
     this.setTime('land', Math.min(this.landClock / this.actions.land.getClip().duration, 0.999));
   }
 

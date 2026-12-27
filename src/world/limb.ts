@@ -80,6 +80,12 @@ export class Limb {
     return distance;
   }
 
+  /** Gap from a point to the bark, counting the ends too. Negative inside. */
+  gap(point: Vector3): number {
+    const { centre, radius } = this.at(this.nearest(point), this.found);
+    return point.distanceTo(centre) - radius;
+  }
+
   /** Writes the bark nearest to a point and its outward direction. Returns the gap to it. */
   surface(point: Vector3, onBark: Vector3, normal: Vector3): number {
     const { centre, axis, radius } = this.at(this.nearest(point), this.found);

@@ -1,6 +1,7 @@
 import { Euler, MathUtils, Object3D, Quaternion, Vector3 } from 'three';
 import { creatureConfig as config } from '../../data/creature';
 import type { PhysicsWorld } from '../../physics/physicsWorld';
+import type { LimbIndex } from '../../world/limbIndex';
 import type { CharacterView } from '../character';
 import { ClipBlender } from './clipBlender';
 import type { CreatureRig } from './creatureRig';
@@ -39,12 +40,12 @@ export class CreatureAnimator {
   private readonly turn = new Quaternion();
   private readonly shift = new Vector3();
 
-  constructor(rig: CreatureRig, physics: PhysicsWorld) {
+  constructor(rig: CreatureRig, physics: PhysicsWorld, limbs: LimbIndex) {
     this.clips = new ClipBlender(rig);
     this.secondary = new SecondaryMotion(rig);
     this.feet = new FootPlacement(rig, physics);
     this.grip = new GripPlacement(rig, physics);
-    this.tail = new TailGuard(rig, physics);
+    this.tail = new TailGuard(rig, physics, limbs);
     this.membrane = new Membrane(rig);
     this.body.add(rig.model, this.membrane.node);
     this.node.add(this.body);

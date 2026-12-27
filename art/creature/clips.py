@@ -22,4 +22,4 @@ data=data[:doc["bufferViews"][cut]["byteOffset"]]; doc["bufferViews"]=doc["buffe
 g.doc=doc; g.data=data; g.first_bone=doc["skins"][0]["skeleton"]
 g.moving=[sk.index[x] for x in ("hips","scapulaL","scapulaR")]
 for name,b in motion.bake(sk).items(): g.clip(name,*b)
-g.write(sys.argv[2]); print(len(g.data), {k:round(motion.climb_speed(k),3) for k in motion.CLIMB})
+g.write(sys.argv[2]); print(len(g.data), {k:round(motion.climb_speed(k),3) for k in motion.CLIMB}, {k:round(motion.branch_speed(k),3) for k in motion.BRANCH})
