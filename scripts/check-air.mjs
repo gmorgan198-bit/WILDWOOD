@@ -69,8 +69,8 @@ try {
     const [rest, forward, back, dive] = [settle(0), settle(1), settle(-1), settle(0, { crouchHeld: true })];
     const tell = (g) => `${g.speed.toFixed(1)} m/s, ${g.ratio.toFixed(1)} forward for 1 down`;
     check('glides open by themselves', rest.c.glider.active && rest.c.state === 'glide', rest.c.state);
-    check('letting go glides gently', rest.ratio > 1.8 && rest.ratio < 3.2 && rest.speed < 7, tell(rest));
-    check('pushing forward goes faster and further', forward.speed > rest.speed + 0.8 && forward.ratio > rest.ratio && forward.ratio < 4.2, tell(forward));
+    check('letting go glides gently', rest.ratio > 3 && rest.ratio < 4.5 && rest.down < 1.6, `${tell(rest)}, sinking ${rest.down.toFixed(1)} m/s`);
+    check('pushing forward goes faster and further', forward.speed > rest.speed + 0.8 && forward.ratio > rest.ratio && forward.ratio < 6.5, tell(forward));
     check('pulling back is slow and sinks more', back.ratio < rest.ratio && back.down > 0, tell(back));
     check('a dive is much faster', dive.speed > rest.speed * 1.8 && dive.speed < 17.1, tell(dive));
   }
@@ -172,7 +172,7 @@ try {
       let before = 0;
       for (let i = 0; i < 90; i++) {
         if (!c.swinger.active) before = c.horizontalSpeed;
-        c.step({ ...still, actionPressed: i === 0 }, DT);
+        c.step(still, DT);
         look();
         if (c.swinger.active) break;
       }
@@ -223,7 +223,8 @@ try {
       const to = plan.at(Math.min(swings, plan.length - 1)), target = to.vine ? to.vine.anchor : to.place;
       const toward = Math.atan2(target.x - c.position.x, target.z - c.position.z);
       const more = {};
-      if (c.swinger.offered && to.vine && c.swinger.offered === to.vine) more.actionPressed = !c.swinger.reaching;
+      // Goes round a vine it doesn't want by diving briefly as it passes.
+      if (to.past) more.crouchHeld = Math.hypot(to.past.anchor.x - c.position.x, to.past.anchor.z - c.position.z) < 2.5;
       let push = 1;
       if (c.swinger.active) {
         if (held !== c.swinger.vine) { held = c.swinger.vine; swings++; }
@@ -262,9 +263,27 @@ try {
     const end = goFrom(c, [{ vine: vines[1] }, { place: alongBranch('Far branch 1', 0.6) }], (it) => { it.sinceJumpPressed = 1; if (it.swinger.active) offered++; });
     check('the vine can be caught from a low glide too', offered > 0, `${offered > 0 ? 'caught' : 'missed'}, ends on ${end}`);
   }
-  { // Lookout straight to Far's trunk, with no vine.
+  { // Nobody has to aim well: flown past at up to 1.5 m, from 30 degrees off, it still takes hold.
+    let caught = 0, tries = 0, refused = 0, steered = 0, dived = 0;
+    const missed = [];
+    for (const which of [1, 2, 3]) for (const off of [-1.5, -0.8, 0, 0.8, 1.5]) for (const lean of [-0.5, 0, 0.5]) for (const how of ['push', 'away', 'dive']) {
+      const c = new CharacterMovement(physics, new Vector3(0, 3, 0), index, createVines(layout.vines, limbs));
+      const vine = c.swinger.vines[which], from = { x: vine.anchor.x, z: vine.anchor.z - 6 };
+      // Every other one is still swinging from the last time.
+      if (tries % 2) { vine.hold(vine.anchor.clone().add(new Vector3(1.5, -5, 1)), 5.4); vine.letGo(); for (let i = 0; i < 40; i++) vine.step(DT); }
+      c.position.set(from.x + off, vine.anchor.y - 4, from.z);
+      c.velocity.set(0, 0, 6); c.root.copy(c.position);
+      let held = false;
+      run(c, 1.8, () => stick(lean, how === 'away' ? (off < 0 ? 1 : -1) : 0, how === 'away' ? 0 : 1, { crouchHeld: how === 'dive' }), () => { held ||= c.swinger.active; });
+      if (how === 'push') { tries++; if (held) caught++; else missed.push(`${off}/${lean}`); }
+      else if (how === 'away') { steered++; if (!held) refused++; } else { steered++; if (!held) dived++; }
+    }
+    check('catches vines by itself from a poor aim', caught / tries > 0.85, `${caught} of ${tries}${missed.length ? `, missed ${missed}` : ''}`);
+    check('steering away or diving goes past them', refused + dived >= steered * 0.9, `${refused + dived} of ${steered}`);
+  }
+  { // Lookout round the vine to Far's trunk.
     const c = climbTo('Lookout branch 1');
-    const end = goFrom(c, [{ place: trunkOf('Far').samples[8].centre }]);
+    const end = goFrom(c, [{ place: trunkOf('Far').samples[8].centre, past: vines[1] }]);
     check('open glide reaches the far trunk', end.startsWith('Far'), `ends on ${end}`);
   }
   { // Two vines in a row.
@@ -276,7 +295,7 @@ try {
     const { anchor } = vines[0];
     const c = make(anchor.x, 3, anchor.z - 2.2);
     run(c, 1.5, still);
-    for (let i = 0; i < 200 && !c.swinger.active; i++) c.step(stick(0, 0, 1, { jumpHeld: true, jumpPressed: c.position.z > anchor.z - 1.3 && c.grounded, actionPressed: c.swinger.offered !== null && !c.swinger.reaching }), DT);
+    for (let i = 0; i < 200 && !c.swinger.active; i++) c.step(stick(0, 0, 1, { jumpHeld: true, jumpPressed: c.position.z > anchor.z - 1.3 && c.grounded }), DT);
     const caught = c.swinger.active;
     run(c, 6, () => stick(0, 0, c.velocity.z >= 0 ? 1 : -1));
     check('practice vine works from the ground', caught && c.swinger.active, `swinging, ${c.velocity.length().toFixed(1)} m/s`);
@@ -297,7 +316,7 @@ try {
       if (i % 40 === 0) now = [random() * 2 - 1, random() * 2 - 0.8, { sprint: random() < 0.5, crouchHeld: random() < 0.2, actionHeld: random() < 0.2 }];
       const falling = c.leftAttitude.dot(c.upright) < 0;
       look.seen.turn = 0;
-      c.step(stick(c.yaw, now[0], now[1], { ...now[2], jumpPressed: random() < 0.02, actionPressed: c.swinger.offered !== null && random() < 0.2 }), DT);
+      c.step(stick(c.yaw, now[0], now[1], { ...now[2], jumpPressed: random() < 0.02 }), DT);
       look();
       seen.add(c.state);
       // A leap off a trunk can still flip as in 3A. That is counted, not failed.

@@ -14,6 +14,9 @@ export interface SwingIntent {
 
 const UP = new Vector3(0, 1, 0);
 
+/** Wrapped to between -pi and pi. */
+const angle = (value: number): number => MathUtils.euclideanModulo(value + Math.PI, Math.PI * 2) - Math.PI;
+
 /**
  * Swinging on a vine: a weight on a rope of changing length. Speed along the swing is
  * never touched by the rope itself, so what comes in goes out again.
@@ -26,10 +29,9 @@ export class Swinger {
   facing = 0;
   /** Rope between the top and the middle of the body. */
   rope = 0;
-  /** A vine worth offering, and one already asked for. */
-  offered: Vine | null = null;
-  private armed: Vine | null = null;
-  private sinceArmed = 9;
+  /** The vine it is going for, and seconds until it is there. */
+  coming: Vine | null = null;
+  arrivesIn = Infinity;
   private released: Vine | null = null;
   private sinceReleased = 9;
   /** Speed at which the vine is running through the paws. */
@@ -64,55 +66,76 @@ export class Swinger {
     return this.velocity.x * Math.sin(this.facing) + this.velocity.z * Math.cos(this.facing);
   }
 
-  /** The place to fly at once Grab has been pressed. */
+  /** The nearest place on the vine it is going for. */
   readonly target = new Vector3();
-  get reaching(): boolean {
-    return this.armed !== null;
+
+  /** 0..1 as the paws go out for it. */
+  get stretch(): number {
+    return this.coming ? 1 - MathUtils.smoothstep(this.arrivesIn, 0.05, config.stretch) : 0;
   }
 
   tick(dt: number): void {
-    this.sinceArmed += dt;
     this.sinceReleased += dt;
-    if (this.sinceArmed > config.armed) this.armed = null;
   }
 
   forget(): void {
-    this.armed = this.offered = null;
+    this.coming = null;
+    this.arrivesIn = Infinity;
   }
 
-  /** Looks for a vine from the air, and takes hold when the time comes. True once held. */
-  look(centre: Vector3, velocity: Vector3, attitude: Quaternion, yaw: number, pressed: boolean): boolean {
-    this.offered = this.armed ?? this.search(centre, velocity);
-    if (pressed && this.offered) {
-      this.armed = this.offered;
-      this.sinceArmed = 0;
-    }
-    const vine = this.armed;
+  /** Goes for a vine it is flying at, and takes hold when the time comes. True once held. */
+  look(centre: Vector3, velocity: Vector3, attitude: Quaternion, yaw: number, x: number, z: number): boolean {
+    if (this.released && this.sinceReleased > config.pause
+      && Math.hypot(this.released.anchor.x - centre.x, this.released.anchor.z - centre.z) > config.leave) this.released = null;
+    const vine = this.coming = this.search(centre, velocity, x, z);
+    this.arrivesIn = Infinity;
     if (!vine) return false;
     const gap = this.placeOn(vine, centre);
-    const closing = this.near.sub(centre).dot(velocity) > 0;
+    const closing = this.near.sub(centre).dot(velocity) / Math.max(gap, 0.01);
+    if (closing > 0.1) this.arrivesIn = gap / closing;
     // Waits for the closest moment, unless it is already close.
-    if (gap > config.reach || (closing && gap > 0.22)) return false;
+    if (gap > config.reach || (closing > 0 && gap > 0.22)) return false;
     this.catch(vine, centre, velocity, attitude, yaw);
     return true;
   }
 
-  private search(centre: Vector3, velocity: Vector3): Vine | null {
-    const { seconds, miss } = config.offer;
+  /** Turns a jump a little towards the vine. Keeps its speed. */
+  steer(centre: Vector3, velocity: Vector3, dt: number): void {
+    const flat = Math.hypot(velocity.x, velocity.z);
+    if (!this.coming || flat < 0.5) return;
+    const heading = Math.atan2(velocity.x, velocity.z);
+    const off = angle(Math.atan2(this.target.x - centre.x, this.target.z - centre.z) - heading);
+    if (Math.abs(off) > 1.2) return;
+    const turned = heading + MathUtils.clamp(off * 6, -config.seek.turn, config.seek.turn) * dt;
+    velocity.x = Math.sin(turned) * flat;
+    velocity.z = Math.cos(turned) * flat;
+  }
+
+  private search(centre: Vector3, velocity: Vector3, x: number, z: number): Vine | null {
+    const { seconds, miss, away } = config.seek;
     let best: Vine | null = null;
     let nearest = Infinity;
+    const flat = Math.hypot(velocity.x, velocity.z);
     for (const vine of this.vines) {
-      if (vine === this.released && this.sinceReleased < config.pause) continue;
-      const flat = Math.hypot(velocity.x, velocity.z);
-      const [dx, dz] = [vine.anchor.x - centre.x, vine.anchor.z - centre.z];
+      if (vine === this.released) continue;
+      // Where the vine is, which is not under its top while it still swings.
+      vine.nearest(centre, this.near);
+      const [dx, dz] = [this.near.x - centre.x, this.near.z - centre.z];
+      const far = Math.hypot(dx, dz);
+      const steering = Math.hypot(x, z) > 0.3 ? Math.abs(angle(Math.atan2(x, z) - Math.atan2(dx, dz))) : 0;
+      if (far > config.reach && steering > away) continue;
       const time = flat > 0.3 ? MathUtils.clamp((dx * velocity.x + dz * velocity.z) / (flat * flat), 0, seconds) : 0;
+      // One going by behind only counts within reach.
+      if (time === 0 && far > config.reach) continue;
       // A glide levels out, so it won't sink as fast as it is now.
       this.out.copy(centre).addScaledVector(velocity, time);
       this.out.y -= velocity.y * time * 0.5;
       const gap = this.placeOn(vine, this.out);
-      if (gap > miss || gap + time >= nearest) continue;
+      // The one already chosen is kept unless another is clearly better.
+      const score = gap + time - (vine === this.coming ? 0.3 : 0);
+      if (gap > miss || score >= nearest) continue;
       best = vine;
-      nearest = gap + time;
+      nearest = score;
     }
     return best;
   }
@@ -217,7 +240,7 @@ export class Swinger {
   private turnBody(vine: Vine, intent: SwingIntent, dt: number): void {
     const push = Math.hypot(intent.x, intent.z);
     if (push > 0.3) {
-      const off = MathUtils.euclideanModulo(Math.atan2(intent.x, intent.z) - this.facing + Math.PI, Math.PI * 2) - Math.PI;
+      const off = angle(Math.atan2(intent.x, intent.z) - this.facing);
       // Pulling back is part of swinging. Only keeping it up turns round.
       const behind = Math.abs(off) > 2;
       this.pulledBack = behind ? this.pulledBack + dt : 0;

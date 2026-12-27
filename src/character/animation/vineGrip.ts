@@ -1,5 +1,6 @@
 import { type Bone, MathUtils, Vector3 } from 'three';
 import { creatureConfig } from '../../data/creature';
+import { swingingConfig } from '../../data/swinging';
 import type { Vine } from '../../world/vine';
 import type { CharacterView } from '../character';
 import type { CreatureRig } from './creatureRig';
@@ -47,8 +48,10 @@ export class VineGrip {
   update(view: CharacterView, seconds: number): void {
     const { alpha } = view.swing;
     const held = view.swing.vine;
-    if (held && held !== this.vine) {
-      this.vine = held;
+    // The paws go out for a vine before the body gets there.
+    const meeting = held ?? (view.swing.stretch > 0 ? view.swing.coming : null);
+    if (meeting && meeting !== this.vine) {
+      this.vine = meeting;
       this.strength = 0;
       this.closed = false;
       for (const paw of this.paws) paw.step = 1;
@@ -56,14 +59,17 @@ export class VineGrip {
     const { vine } = this;
     if (!vine) return;
     // Letting go, the paws open rather than vanish off the vine.
-    this.strength = MathUtils.clamp(this.strength + (held ? seconds : -seconds) / config.closeSeconds, 0, 1);
-    if (!held && this.strength === 0) {
+    const most = held ? 1 : meeting === vine ? view.swing.stretch * 0.6 : 0;
+    const change = seconds / config.closeSeconds;
+    this.strength += MathUtils.clamp(most - this.strength, -change, change);
+    if (!held && meeting === vine) this.closed = false;
+    if (!held && this.strength === 0 && !meeting) {
       this.vine = null;
       this.slip.fill(0);
       return;
     }
     if (this.strength === 1) this.closed = true;
-    const hands = held ? view.swing.hands : this.hands;
+    const hands = held ? view.swing.hands : meeting === vine ? view.swing.reach - swingingConfig.hands : this.hands;
     this.hands = hands;
     const settled = this.closed;
     this.out.set(0, 1, 0).applyQuaternion(view.attitude);

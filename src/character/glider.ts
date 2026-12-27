@@ -142,7 +142,8 @@ export class Glider {
 
   /** Bends the path a little towards a branch or vine that is already nearly on it. */
   private guide(centre: Vector3, velocity: Vector3, speed: number, side: number, vine: Vector3 | null): void {
-    const { gain, force } = config.guide;
+    const { gain, vineForce } = config.guide;
+    const force = vine ? vineForce : config.guide.force;
     this.aiming = false;
     if (speed < 2) return;
     if (vine) this.to.copy(vine);

@@ -152,7 +152,7 @@ export class CharacterMovement {
     this.swinger.tick(dt);
     if (!this.onTree && !this.swinger.active) {
       this.tryClimb(intent);
-      if (!this.onTree) this.tryVine(intent);
+      if (!this.onTree) this.tryVine(intent, dt);
     }
     if (this.climber.active) this.stepClimb(intent, dt);
     else if (this.branch.active) this.stepBranch(intent, dt);
@@ -163,14 +163,18 @@ export class CharacterMovement {
 
   // ------------------------------------------------------------ vines and gliding
 
-  private tryVine(intent: MoveIntent): void {
+  private tryVine(intent: MoveIntent, dt: number): void {
     const { swinger, centre } = this;
-    if (this.grounded || this.vines.length === 0) {
+    // A dive or a helped jump to a branch goes past them.
+    if (this.grounded || this.vines.length === 0 || this.aimed || intent.crouchHeld) {
       swinger.forget();
       return;
     }
     centre.copy(this.position).addScaledVector(UP, bodyHeight);
-    if (!swinger.look(centre, this.velocity, this.attitude, this.yaw, intent.actionPressed)) return;
+    if (!swinger.look(centre, this.velocity, this.attitude, this.yaw, intent.x, intent.z)) {
+      if (!this.glider.active) swinger.steer(centre, this.velocity, dt);
+      return;
+    }
     this.glider.stop();
     this.holdTree();
     this.leaping = false;
@@ -239,7 +243,7 @@ export class CharacterMovement {
     const going = Math.hypot(intent.x, intent.z) > open.push || this.horizontalSpeed > open.speed;
     const ready = !this.folded && going && height > open.height && this.landingIn > open.landingIn
       && this.velocity.y < (this.offVine ? 4 : open.rising) && (this.offBranch || this.righting >= 0.6)
-      && this.clearAhead(open.landingIn);
+      && this.swinger.arrivesIn > swingingConfig.soon && this.clearAhead(open.landingIn);
     if (!byHand && !ready) return;
     this.sinceJumpPressed = 1;
     this.folded = this.offVine = false;
@@ -262,7 +266,7 @@ export class CharacterMovement {
     this.centre.copy(this.position).addScaledVector(UP, bodyHeight);
     const heavy = velocity.y > 0 ? config.jump.riseGravity : config.jump.fallGravity;
     this.yaw = glider.fly(this.centre, velocity, this.yaw,
-      { x: intent.x, z: intent.z, diveHeld: intent.crouchHeld === true }, heavy, swinger.reaching ? swinger.target : null, dt);
+      { x: intent.x, z: intent.z, diveHeld: intent.crouchHeld === true }, heavy, swinger.coming ? swinger.target : null, dt);
     this.yawRate = approach(this.yawRate, glider.yawRate, 30 * dt);
     this.attitude.copy(glider.attitude);
   }
