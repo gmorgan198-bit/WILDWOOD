@@ -1,22 +1,24 @@
 import { Color, DirectionalLight, FogExp2, HemisphereLight, type Scene, Vector3 } from 'three';
+import { forestConfig, SUN } from '../data/forest';
 import { renderSettings } from '../data/settings';
 
-const SUN_OFFSET = new Vector3(14, 20, 9);
+const SUN_OFFSET = SUN.clone().multiplyScalar(1.3);
 
 export interface Lighting {
   /** Keeps the small, sharp shadow area centred on the action. */
   follow(centre: Vector3): void;
 }
 
-/** Soft overcast-morning light: one shadowed sun, sky fill and haze. */
+/** Low morning sun through trees: one shadowed sun, cool sky fill and haze. */
 export function addLighting(scene: Scene): Lighting {
-  const haze = new Color(0x9fb0a6);
+  const { light } = forestConfig;
+  const haze = new Color(forestConfig.haze.colour);
   scene.background = haze;
-  scene.fog = new FogExp2(haze, 0.022);
+  scene.fog = new FogExp2(haze, forestConfig.haze.density);
 
-  scene.add(new HemisphereLight(0xc4d4dc, 0x4a4030, 1.5));
+  scene.add(new HemisphereLight(light.sky, light.earth, light.fill));
 
-  const sun = new DirectionalLight(0xffe6c0, 3.2);
+  const sun = new DirectionalLight(light.sun, light.strength);
   sun.position.copy(SUN_OFFSET);
   sun.castShadow = true;
   sun.shadow.mapSize.setScalar(renderSettings.shadowMapSize);

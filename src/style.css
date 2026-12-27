@@ -235,6 +235,17 @@ svg {
   accent-color: #b8772a;
 }
 
+#settings-panel select {
+  min-height: 40px;
+  margin-left: auto;
+  padding: 0 10px;
+  border: 1px solid #b8772a;
+  border-radius: 8px;
+  background: #26201a;
+  color: inherit;
+  font: inherit;
+}
+
 #settings-panel input[type='checkbox'] {
   width: 22px;
   height: 22px;

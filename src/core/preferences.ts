@@ -1,3 +1,5 @@
+import { type Quality, qualityLevels } from '../data/forest';
+
 /** Player preferences, kept on the device. */
 export interface Preferences {
   lookSensitivity: number;
@@ -6,6 +8,8 @@ export interface Preferences {
   invertLook: boolean;
   /** Camera drifts back behind the character while moving. */
   autoFollow: boolean;
+  /** How much detail is drawn. */
+  quality: Quality;
 }
 
 const KEY = 'wildwood.preferences';
@@ -15,6 +19,7 @@ const DEFAULTS: Preferences = {
   cameraDistance: 2.1,
   invertLook: false,
   autoFollow: true,
+  quality: 'medium',
 };
 
 export function loadPreferences(): Preferences {
@@ -27,6 +32,7 @@ export function loadPreferences(): Preferences {
   } catch {
     // Storage can be blocked or corrupt. Defaults are fine.
   }
+  if (!(loaded.quality in qualityLevels)) loaded.quality = DEFAULTS.quality;
   return loaded;
 }
 

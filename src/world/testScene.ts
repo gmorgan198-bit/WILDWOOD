@@ -1,8 +1,6 @@
 import {
   BoxGeometry,
   type BufferGeometry,
-  Color,
-  ConeGeometry,
   CylinderGeometry,
   IcosahedronGeometry,
   InstancedMesh,
@@ -14,11 +12,11 @@ import {
   type Scene,
   Vector3,
 } from 'three';
-import { createGroundGeometry, createRockGeometry } from './geometry';
+import { createGroundGeometry } from './geometry';
 import type { Interactable } from './interaction';
-import { SWING_FRAME, TRUNK, type WorldLayout } from './layout';
+import { SWING_FRAME, type WorldLayout } from './layout';
 
-/** Throwaway visuals for testing movement. */
+/** The ground, and the parts of the first test scene still in use. */
 export interface TestScene {
   readonly ground: Mesh;
   readonly interactables: readonly Interactable[];
@@ -26,57 +24,18 @@ export interface TestScene {
   interpolate(alpha: number): void;
 }
 
-export function addTestScene(scene: Scene, layout: WorldLayout): TestScene {
-  const ground = new Mesh(
-    createGroundGeometry(),
-    new MeshStandardMaterial({ color: 0x4c4a31, roughness: 1 }),
-  );
+export function addTestScene(scene: Scene): TestScene {
+  // The forest gives it its look.
+  const ground = new Mesh(createGroundGeometry());
   ground.receiveShadow = true;
   scene.add(ground);
-  addTrees(scene, layout);
-  addRocks(scene, layout);
-  addCourse(scene, layout);
   return { ground, ...addSwing(scene) };
 }
 
-function addTrees(scene: Scene, { trees }: WorldLayout): void {
-  const trunk = new CylinderGeometry(TRUNK.top, TRUNK.bottom, TRUNK.height, 10);
-  trunk.translate(0, TRUNK.height / 2 - 0.1, 0);
-  const crown = new ConeGeometry(1.7, 5.5, 12, 4);
-  crown.translate(0, 6.2, 0);
-  const trunks = instanced(trunk, new MeshStandardMaterial({ color: 0x4d3d2f, roughness: 0.95 }), trees.length);
-  const crowns = instanced(crown, new MeshStandardMaterial({ color: 0xffffff, roughness: 0.9 }), trees.length);
-
+/** The movement course, in the stone the forest gives it. */
+export function addCourse(scene: Scene, { blocks }: WorldLayout, stone: Material): void {
   const placer = new Object3D();
-  const tint = new Color();
-  trees.forEach((tree, i) => {
-    placer.position.set(tree.x, tree.y, tree.z);
-    placer.rotation.set(0, tree.yaw, 0);
-    placer.scale.setScalar(tree.scale);
-    placer.updateMatrix();
-    trunks.setMatrixAt(i, placer.matrix);
-    crowns.setMatrixAt(i, placer.matrix);
-    crowns.setColorAt(i, tint.setHSL(0.25 + tree.tint * 0.07, 0.24, 0.17 + tree.tint * 0.07));
-  });
-  scene.add(trunks, crowns);
-}
-
-function addRocks(scene: Scene, { rocks }: WorldLayout): void {
-  const mesh = instanced(createRockGeometry(), stone(), rocks.length);
-  const placer = new Object3D();
-  rocks.forEach((rock, i) => {
-    placer.position.set(rock.x, rock.y, rock.z);
-    placer.rotation.set(...rock.turn);
-    placer.scale.set(...rock.size);
-    placer.updateMatrix();
-    mesh.setMatrixAt(i, placer.matrix);
-  });
-  scene.add(mesh);
-}
-
-function addCourse(scene: Scene, { blocks, logs }: WorldLayout): void {
-  const placer = new Object3D();
-  const slabs = instanced(new BoxGeometry(1, 1, 1), stone(), blocks.length);
+  const slabs = instanced(new BoxGeometry(1, 1, 1), stone, blocks.length);
   blocks.forEach((block, i) => {
     placer.position.set(...block.position);
     placer.rotation.set(block.pitch, 0, 0);
@@ -84,17 +43,7 @@ function addCourse(scene: Scene, { blocks, logs }: WorldLayout): void {
     placer.updateMatrix();
     slabs.setMatrixAt(i, placer.matrix);
   });
-  const lying = new CylinderGeometry(1, 1, 1, 14);
-  lying.rotateZ(Math.PI / 2);
-  const trunks = instanced(lying, new MeshStandardMaterial({ color: 0x57442f, roughness: 0.95 }), logs.length);
-  logs.forEach((log, i) => {
-    placer.position.set(...log.position);
-    placer.rotation.set(0, log.yaw, 0);
-    placer.scale.set(log.length, log.radius, log.radius);
-    placer.updateMatrix();
-    trunks.setMatrixAt(i, placer.matrix);
-  });
-  scene.add(slabs, trunks);
+  scene.add(slabs);
 }
 
 /** A hanging weight to push. Also shows judder if the frame loop goes wrong. */
@@ -146,10 +95,6 @@ function addSwing(scene: Scene): Omit<TestScene, 'ground'> {
       swing.rotation.x = MathUtils.lerp(previousAngle, angle, alpha);
     },
   };
-}
-
-function stone(): MeshStandardMaterial {
-  return new MeshStandardMaterial({ color: 0x6c6e67, roughness: 0.9, flatShading: true });
 }
 
 function instanced(geometry: BufferGeometry, material: Material, count: number): InstancedMesh {

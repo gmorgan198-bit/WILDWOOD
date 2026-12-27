@@ -22,7 +22,6 @@ async function start(): Promise<void> {
   const preferences = loadPreferences();
   const renderer = createRenderer(canvas);
   setUpFullscreen(element<HTMLButtonElement>('fullscreen'));
-  setUpSettings(element<HTMLButtonElement>('settings'), element<HTMLFormElement>('settings-panel'), canvas, debug, preferences);
 
   const input = new PlayerInput({
     view: canvas,
@@ -37,7 +36,12 @@ async function start(): Promise<void> {
   const game = await Game.create(input, preferences);
   const overlay = new DebugOverlay(debug, renderer, game.character.view);
   game.prepare(renderer);
-  keepSized(renderer, (aspect, height) => game.resize(aspect, height));
+  const resize = keepSized(renderer, () => preferences.quality, (aspect, height) => game.resize(aspect, height));
+  setUpSettings(element<HTMLButtonElement>('settings'), element<HTMLFormElement>('settings-panel'), canvas, debug, preferences, () => {
+    game.setQuality(preferences.quality);
+    resize();
+  });
+
   element('loading').hidden = true;
 
   startLoop({
