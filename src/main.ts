@@ -7,6 +7,7 @@ import { PlayerInput } from './input/playerInput';
 import { createRenderer, keepSized } from './render/renderer';
 import { setUpFullscreen } from './ui/fullscreen';
 import { setUpSettings } from './ui/settingsPanel';
+import { watchForUpdates } from './ui/updateNotice';
 
 function element<T extends HTMLElement>(id: string): T {
   const found = document.getElementById(id);
@@ -17,6 +18,7 @@ function element<T extends HTMLElement>(id: string): T {
 async function start(): Promise<void> {
   const canvas = element<HTMLCanvasElement>('view');
   const debug = element('debug');
+  watchForUpdates(element<HTMLButtonElement>('update'));
   const preferences = loadPreferences();
   const renderer = createRenderer(canvas);
   setUpFullscreen(element<HTMLButtonElement>('fullscreen'));

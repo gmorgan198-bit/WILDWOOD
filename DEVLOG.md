@@ -3,7 +3,8 @@
 ## Status
 Creature rig and Stage 2 (movement): built and deployed, feel approved on the phone.
 Stage 3A (trunks) and 3B (on branches) are approved. 3C (under branches) is parked.
-Stage 4 (gliding and vine swinging) is built and waiting for approval on the phone.
+Stage 4 (gliding and vine swinging) is live and works on the phone. Easier vine catching and a longer glide, from phone
+feedback, are waiting for a second look.
 
 ## Done
 - M1 foundation: Vite, strict TypeScript, three.js, GitHub Pages deploy.
@@ -26,7 +27,7 @@ Stage 4 (gliding and vine swinging) is built and waiting for approval on the pho
   crawl, turn round, go back to the trunk, jump to other branches with slight aim help,
   land, drop off. Head-first descent on trunks. Seven more clips. The tail bends round bark.
 - Stage 4: membranes open by themselves on a high jump, or with Jump in the air. Steer, pitch,
-  dive, pull up, brake to land. Vines to grab, swing, pump, climb, slide down and let go of.
+  dive, pull up, brake to land. Vines to catch, swing, pump, climb, slide down and let go of.
   Four new clips, and a course of five trees and four vines beyond the start (`src/world/glade.ts`).
 - Fixed from 3B: landing on a branch while facing the trunk could slide the creature metres along it.
 
@@ -37,7 +38,12 @@ Stage 4 (gliding and vine swinging) is built and waiting for approval on the pho
   A fast leap off a trunk high up now does, which is a change from 3A.
 - The vine is a weight on a rope solved directly, not a physics joint: exact length, no stretch.
   The visible vine follows it. A hard catch slips through the paws briefly instead of stopping dead.
-- Letting go keeps the exact speed. Vines can be grabbed only when offered, by button.
+- Letting go keeps the exact speed. There is no Grab button (phone feedback): it goes for a
+  vine it is flying at and reaches out for it. Steering away or holding Dive passes it by.
+- After phone feedback the glide sinks about a third slower: 3.9 m forward for each 1 m down.
+- The full control and button overhaul waits until swimming has added its controls.
+- Each build has a version, shown in the overlay. The page compares it with the site's
+  `version.json` and offers a reload when it is old, because phones bring back old pages.
 - `scripts/check-air.mjs` checks flight energy, pendulum period and every challenge by inputs alone.
   It runs as part of `check:movement`. Film jobs are in `scripts/film-air-jobs.json`.
 - On a branch the creature is always on top, facing out or in, and never tips off by walking.

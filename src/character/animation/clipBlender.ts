@@ -78,6 +78,10 @@ export class ClipBlender {
       wanted.swing = 1;
     } else if (view.glide.active) {
       this.chooseGlide(wanted, view);
+      // Swings upright to meet a vine.
+      const meet = view.swing.stretch * 0.5;
+      for (const name of NAMES) wanted[name] *= 1 - meet;
+      wanted.swing += meet;
     } else if (view.climb.phase === 'move') {
       this.chooseMove(wanted, view);
     } else if (view.climb.onBranch && view.climb.phase === 'hold') {

@@ -450,11 +450,12 @@ try {
           c2.step({ ...push, jumpPressed: true, jumpHeld: true }, DT);
           let landed = null;
           // High branches lead to long glides, so it gets time to come down and a moment to settle.
-          for (let i = 0, after = 0; i < 12 * 60 && after < 30; i++) {
+          for (let i = 0, after = 0; i < 20 * 60 && after < 30; i++) {
             c2.step(landed ? still : push, DT);
             look();
             if (landed) after++;
-            if (!landed && (c2.onTree && c2.branch.phase !== 'windUp' || c2.grounded)) landed = c2.branch.limb?.data.name ?? c2.climber.limb?.data.name ?? 'ground';
+            // Hanging safely on a vine it flew into counts too.
+            if (!landed && (c2.onTree && c2.branch.phase !== 'windUp' || c2.grounded || c2.swinger.active)) landed = c2.branch.limb?.data.name ?? c2.climber.limb?.data.name ?? 'ground';
           }
           tries++;
           step = Math.max(step, look.seen.step); turn = Math.max(turn, look.seen.turn);

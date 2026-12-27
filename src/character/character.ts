@@ -54,6 +54,10 @@ export interface SwingView {
   forward: number;
   /** How far between two steps this moment is, for drawing the vine. */
   alpha: number;
+  /** The vine it is flying to, 0..1 as the paws go out, and how far down it they will hold. */
+  coming: Vine | null;
+  stretch: number;
+  reach: number;
 }
 
 /** The part of the view that only matters on a tree. */
@@ -83,7 +87,7 @@ export class CharacterInterpolator {
     launchProgress: 0, airProgress: 0, landingIn: 0, root: new Vector3(), attitude: new Quaternion(),
     climb: { phase: 'off', limb: null, progress: 0, forward: 0, left: 0, onBranch: false, headFirst: false, crouched: false, narrow: 0, move: null },
     glide: { active: false, open: 0, attack: 0, bank: 0, rudder: 0, landing: 0, dive: 0, load: 0 },
-    swing: { vine: null, hands: 0, forward: 0, alpha: 0 },
+    swing: { vine: null, hands: 0, forward: 0, alpha: 0, coming: null, stretch: 0, reach: 0 },
   };
   private readonly previous = new Vector3();
   private readonly previousRoot = new Vector3();
@@ -134,6 +138,9 @@ export class CharacterInterpolator {
     swing.hands = swinger.hands;
     swing.forward = swinger.active ? swinger.forwardSpeed : 0;
     swing.alpha = alpha;
+    swing.coming = swinger.coming;
+    swing.stretch = swinger.stretch;
+    swing.reach = swinger.coming ? swinger.target.distanceTo(swinger.coming.anchor) : 0;
     const turn = movement.yaw - this.previousYaw;
     view.yaw = this.previousYaw + Math.atan2(Math.sin(turn), Math.cos(turn)) * alpha;
     view.groundNormal.copy(movement.groundNormal);

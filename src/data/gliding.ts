@@ -6,7 +6,7 @@ export const glidingConfig = {
    * Air force per (m/s) squared, and how lift and drag grow with the angle the
    * membranes meet the air at. Lift peaks at 45 degrees, as it does on a short, wide wing.
    */
-  air: { force: 0.26, lift: 1.35, drag: 0.1, dragRise: 1.5 },
+  air: { force: 0.3, lift: 1.35, drag: 0.055, dragRise: 1 },
   /** That angle with the stick pushed forward, let go and pulled back, and in a dive. */
   attack: { forward: 0.28, rest: 0.52, back: 0.92, dive: 0.09, land: 0.9, rate: 4.5, fastest: 2.4,
     /** Too slow to fly flat, it holds the resting angle until this speed builds. */
@@ -40,6 +40,6 @@ export const glidingConfig = {
    * A gentle pull towards a branch or vine already being flown at. Never adds speed,
    * only bends the path, by at most `force` m/s squared.
    */
-  guide: { ahead: 7, angle: 0.42, gain: 3, force: 6, against: -0.35 },
+  guide: { ahead: 7, angle: 0.42, gain: 3, force: 6, vineForce: 9, against: -0.35 },
   topSpeed: 17,
 } as const;

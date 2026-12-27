@@ -75,7 +75,6 @@ export class Game {
   private climbLabel(): string | null {
     const { climber, branch, swinger } = this.movement;
     if (swinger.active) return 'Up';
-    if (swinger.offered) return 'Grab';
     if (branch.atTrunk) return 'Climb';
     if (climber.phase === 'hold' || branch.phase === 'hold') return 'Drop';
     return this.movement.canClimb ? 'Climb' : null;

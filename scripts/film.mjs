@@ -52,8 +52,8 @@ await Promise.all(jobs.map(async(job)=>{
   let grip=0; let poses=0; const all=[]; const total=job.start+job.every*n;
   for(let f=0;f<total;f++){ seed=1000+f; // glances and blinks don't depend on how much was loaded
     for(const e of job.script) if(e.f===f){const {f:_,...r}=e;Object.assign(cmd,r)}
-    // `flow` plays the vines by eye: grabs when one is offered, lets go on the way up, `swings` forward swings later.
-    if(job.flow){const w=m.swinger; if(w.offered&&!w.reaching) cmd.act=true;
+    // `flow` plays the vines by eye: lets go on the way up, `swings` forward swings later.
+    if(job.flow){const w=m.swinger;
       if(w.active){const up=w.velocity.y>1&&w.forwardSpeed>0; if(up&&!job.up) job.count=(job.count??0)+1; job.up=up; if(up&&job.count>=(job.swings??1)&&w.velocity.y>=(job.rise??2.5)){cmd.jump=true;job.count=0}}}
     g.step(1/60); g.present(1,1/60);
     if(f>=job.start-2){

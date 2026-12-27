@@ -57,6 +57,18 @@ button {
   font-size: 14px;
 }
 
+#update {
+  position: fixed;
+  top: calc(8px + env(safe-area-inset-top));
+  left: 50%;
+  z-index: 1;
+  min-height: 44px;
+  padding: 0 18px;
+  background: #8a5a24;
+  font-size: 15px;
+  transform: translateX(-50%);
+}
+
 #stick-zone {
   position: fixed;
   left: 0;
