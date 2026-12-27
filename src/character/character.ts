@@ -16,6 +16,7 @@ export interface CharacterView {
   readonly climb: ClimbView;
   readonly glide: GlideView;
   readonly swing: SwingView;
+  readonly swim: SwimView;
   yaw: number;
   yawRate: number;
   speed: number;
@@ -60,6 +61,22 @@ export interface SwingView {
   reach: number;
 }
 
+/** In and around water. */
+export interface SwimView {
+  active: boolean;
+  /** Height of the surface here, and water over the soles. */
+  surface: number;
+  wading: number;
+  /** 0 at the surface, 1 under water. */
+  under: number;
+  /** 0..1 through a stroke, and how hard it swims. */
+  stroke: number;
+  effort: number;
+  /** Counts each time it breaks the surface, and how fast it went in. */
+  splashes: number;
+  splashSpeed: number;
+}
+
 /** The part of the view that only matters on a tree. */
 export interface ClimbView {
   phase: ClimbPhase;
@@ -88,6 +105,7 @@ export class CharacterInterpolator {
     climb: { phase: 'off', limb: null, progress: 0, forward: 0, left: 0, onBranch: false, headFirst: false, crouched: false, narrow: 0, move: null },
     glide: { active: false, open: 0, attack: 0, bank: 0, rudder: 0, landing: 0, dive: 0, load: 0 },
     swing: { vine: null, hands: 0, forward: 0, alpha: 0, coming: null, stretch: 0, reach: 0 },
+    swim: { active: false, surface: 0, wading: 0, under: 0, stroke: 0, effort: 0, splashes: 0, splashSpeed: 0 },
   };
   private readonly previous = new Vector3();
   private readonly previousRoot = new Vector3();
@@ -124,8 +142,17 @@ export class CharacterInterpolator {
     climb.headFirst = climber.active && climber.headFirst;
     climb.crouched = branch.crouched;
     climb.narrow = branch.active ? branch.narrow : 0;
-    const { glider, swinger } = movement;
-    const { glide, swing } = view;
+    const { glider, swinger, swimmer } = movement;
+    const { glide, swing, swim } = view;
+    swim.active = swimmer.active;
+    swim.wading = movement.wading;
+    if (swimmer.active) swim.surface = swimmer.surface;
+    else if (movement.wading > 0) swim.surface = movement.position.y + movement.wading;
+    swim.under = swimmer.under;
+    swim.stroke = swimmer.stroke;
+    swim.effort = swimmer.effort;
+    swim.splashes = movement.splashes;
+    swim.splashSpeed = movement.splashSpeed;
     glide.active = glider.active;
     glide.open = glider.open;
     glide.attack = glider.attack;

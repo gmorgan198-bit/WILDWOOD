@@ -20,6 +20,7 @@ import { SWING_FRAME, TRUNK, type WorldLayout } from './layout';
 
 /** Throwaway visuals for testing movement. */
 export interface TestScene {
+  readonly ground: Mesh;
   readonly interactables: readonly Interactable[];
   step(stepSeconds: number): void;
   interpolate(alpha: number): void;
@@ -35,7 +36,7 @@ export function addTestScene(scene: Scene, layout: WorldLayout): TestScene {
   addTrees(scene, layout);
   addRocks(scene, layout);
   addCourse(scene, layout);
-  return addSwing(scene);
+  return { ground, ...addSwing(scene) };
 }
 
 function addTrees(scene: Scene, { trees }: WorldLayout): void {
@@ -97,7 +98,7 @@ function addCourse(scene: Scene, { blocks, logs }: WorldLayout): void {
 }
 
 /** A hanging weight to push. Also shows judder if the frame loop goes wrong. */
-function addSwing(scene: Scene): TestScene {
+function addSwing(scene: Scene): Omit<TestScene, 'ground'> {
   const wood = new MeshStandardMaterial({ color: 0x6a5139, roughness: 0.85 });
   const beam = new Mesh(new CylinderGeometry(0.1, 0.1, 4, 10), wood);
   beam.rotation.z = Math.PI / 2;

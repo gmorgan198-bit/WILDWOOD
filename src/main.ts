@@ -37,7 +37,8 @@ async function start(): Promise<void> {
 
   const game = await Game.create(input, preferences);
   const overlay = new DebugOverlay(debug, renderer, game.character.view);
-  keepSized(renderer, (aspect) => game.camera.resize(aspect));
+  game.prepare(renderer);
+  keepSized(renderer, (aspect, height) => game.resize(aspect, height));
   element('loading').hidden = true;
 
   startLoop({

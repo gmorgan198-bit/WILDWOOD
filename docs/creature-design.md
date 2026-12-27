@@ -76,6 +76,22 @@ Judgement, not measured: walk and trot cadence, flight poses, landing timing. In
 climbing: speeds and rhythm, the bounding scramble, how a trunk is caught, the twist
 off it, the tail, and which paw follows which.
 
+### Swimming
+Measured in animals, according to PubMed:
+- A dog's paddle is a changed land gait. The pull is about a third of the stroke, shorter than the
+  recovery, with toes spread in the pull and closed after it ([Fish 2021](https://doi.org/10.1002/ar.24396)).
+  The paddle clip uses 34% and the same paw shapes.
+- Muskrats and ferrets go faster mostly by lengthening the stroke, not hurrying it
+  ([Fish 1984](https://doi.org/10.1242/jeb.110.1.183),
+  [Fish and Baudinette 2008](https://doi.org/10.1016/j.cbpa.2006.06.019)).
+- Swimming at the surface costs more than swimming under it, partly from making waves. Sea otters keep
+  below 0.8 m/s on the surface and reach 1.39 m/s submerged ([Williams 1989](https://doi.org/10.1007/BF00616753)).
+  So the creature is faster under water.
+
+Judgement: the speeds themselves (1.6 and 2.4 m/s on the surface, 2.3 and 3.8 under it) are well above
+those animals, to suit play. So are the stroke rate, the wave down the back, folded forelegs under
+water, the tail's sideways scull, the 28 seconds to dry and the height of the leap out.
+
 ## Membranes
 - Main sheet: flank to a cartilage spur behind the wrist, back to the ankle.
 - Front web: neck to wrist, for steering.
@@ -96,7 +112,7 @@ tilt, foot placement or bark grip, vine grip, tail kept off bark, membranes. Gam
 Final model: 35k triangles close up, with 15k and 5k LODs, 4 materials or fewer,
 2K textures as KTX2. Fur: textured fur cards at ruff, tail and elbows, plus a
 few shell layers on the high setting only, subject to phone measurements.
-The stand-in has about 32k triangles, one 1K texture, and is 1.8 MB with 28 clips.
+The stand-in has about 32k triangles, one 1K texture, and is 1.9 MB with 32 clips.
 
 ## Missing for the final model
 | Asset | Needed for | Source |
@@ -106,7 +122,7 @@ The stand-in has about 32k triangles, one 1K texture, and is 1.8 MB with 28 clip
 | Fur cards | Ruff, tail, elbows, crest | Artist |
 | Facial shapes: blink, brow, snarl, cheek | Expression | Artist |
 | Refined skin weights and corrective shapes | Shoulders and hips at full stretch | Artist |
-| Clips: hanging, swim, groom | Their own stages | Scripted, then artist polish |
+| Clips: hanging, shaking dry, groom | Their own stages | Scripted, then artist polish |
 | Polish of idle, walk, jog, sprint, charge, launch, bound, leap, fall, land | Personality | Artist |
 
 ## Stand-in limits

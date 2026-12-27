@@ -85,6 +85,12 @@ export class PlayerInput {
     this.actionHeld = false;
   }
 
+  /** What the jump button does now. */
+  offerJump(label: string): void {
+    const { jump } = this.elements;
+    if (jump.textContent !== label) jump.textContent = label;
+  }
+
   /** Shows the crouch button with a label, lit while crouched, or hides it. */
   offerCrouch(label: string | null, on: boolean): void {
     const { crouch } = this.elements;

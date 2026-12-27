@@ -704,6 +704,94 @@ def swing(rig, t):
         rig.turn(f"ear{n}", pitch=ears)
 
 
+# ---------------------------------------------------------------- swimming
+# The game sets the time of these from the swimmer's own stroke, so frames only set detail.
+# The pull takes about a third of the cycle and the recovery the rest, as in a dog's paddle.
+PULL = 0.34
+
+
+def oar(phase, front, back, low, high):
+    """One paw's paddle: pulls back low and spread, comes forward high and folded.
+    Returns forward offset, height, and how folded the paw is."""
+    phase = phase % 1
+    if phase < PULL:
+        t = phase / PULL
+        ease = t * t * (3 - 2 * t)
+        return front + (back - front) * ease, low + 0.012 * np.cos(np.pi * t) ** 2, 0.0
+    t = (phase - PULL) / (1 - PULL)
+    ease = t * t * (3 - 2 * t)
+    rise = np.sin(np.pi * t) ** 1.2
+    return back + (front - back) * ease, low + 0.012 + (high - low) * rise, rise
+
+
+def stroke(rig, t, reach, kick, wide):
+    """Paddles all four, diagonal pairs together, the hind feet doing most of it."""
+    for k, s in enumerate(SIDES):
+        z, y, fold = oar(t + 0.5 * k, 0.085 * reach, -0.075 * reach, 0.055, 0.125)
+        rig.fore(s, v(s * wide * (1 - fold), y, z + 0.045), 10 + 62 * fold - 14 * (1 - fold), 60 * fold - 8, splay=s * 9 * (1 - fold))
+        z, y, fold = oar(t + 0.5 * (1 - k), 0.075 * kick, -0.150 * kick, 0.035, 0.115)
+        rig.hind(s, v(s * wide * (1 - fold), y, z - 0.020), 30 + 34 * fold, 44 * fold - 8, splay=s * 10 * (1 - fold))
+
+
+def paddle(rig, t):
+    """At the surface: head up, back low, legs working underneath."""
+    a = TAU * t
+    rig.move("hips", 0.004 * np.sin(a), 0.004 * np.sin(2 * a), 0)
+    rig.turn("hips", pitch=-3, yaw=4 * np.cos(a), roll=3 * np.sin(a))
+    rig.spine(-7, yaw=-7 * np.cos(a), roll=-3 * np.sin(a))
+    rig.look(pitch=-3 + np.sin(2 * a), neck=-20 + 1.5 * np.sin(2 * a))
+    stroke(rig, t, 1.0, 1.0, 0.012)
+    rig.tail(2, 0.2, wave=1.5, phase=a)
+    for n in NAME.values():
+        rig.turn(f"ear{n}", pitch=-10)
+
+
+def tread(rig, t):
+    """Floating: small slow strokes, legs wide, looking about."""
+    a = TAU * t
+    rig.move("hips", 0, 0.005 * np.sin(a), 0)
+    rig.turn("hips", pitch=-9, roll=2 * np.sin(a))
+    rig.spine(-2, roll=-2 * np.sin(a))
+    rig.look(pitch=-2, neck=-14 + np.sin(a))
+    stroke(rig, t, 0.5, 0.45, 0.040)
+    rig.tail(-4, 1.6, wave=2.5, phase=a)
+
+
+def undulate(rig, t):
+    """Under water: a wave runs down the back into the tail, and both hind feet
+    kick with it, as an otter's do. Forelegs lie back along the chest."""
+    a = TAU * t
+    drive = np.sin(a)  # +1 back rounded, legs gathered; -1 stretched, legs thrown back
+    rig.move("hips", 0, 0.014 * np.sin(a - 0.6), 0.008 * drive)
+    rig.turn("hips", pitch=-9 * np.sin(a - 0.9))
+    rig.spine(1 + 15 * drive)
+    rig.look(pitch=2 + 2 * np.sin(a + 0.5), neck=1 + 5 * np.sin(a + 0.8))
+    for s in SIDES:
+        scull = np.sin(a + 0.9 + 0.3 * s)
+        rig.fore(s, v(-s * 0.012 + s * 0.012 * scull, 0.165, -0.225 + 0.018 * scull), 92, 24, reach=-0.07)
+        gather = 0.5 + 0.5 * np.sin(a + 0.12 * s)
+        rig.hind(s, v(s * 0.018, 0.175 - 0.070 * gather, -0.330 + 0.270 * gather), 96 - 40 * gather, 40 - 44 * gather, splay=s * 10 * (1 - gather))
+    rig.tail(1, 0, wave=8.5, phase=a - 1.6)
+    for n in NAME.values():
+        rig.turn(f"ear{n}", pitch=-38)
+
+
+def hover(rig, t):
+    """Holding still under water, limbs loose, sculling just enough to stay put."""
+    a = TAU * t
+    rig.move("hips", 0, 0.006 * np.sin(a), 0)
+    rig.turn("hips", pitch=2 * np.sin(a))
+    rig.spine(4 + 3 * np.sin(a - 0.5))
+    rig.look(pitch=4, neck=-3 + 2 * np.sin(a))
+    for s in SIDES:
+        scull = np.sin(a + 1.2 * s)
+        rig.fore(s, v(s * (0.045 + 0.015 * scull), 0.090 + 0.012 * scull, 0.020 - 0.020 * scull), 40 + 10 * scull, 18, splay=s * 12)
+        rig.hind(s, v(s * 0.040, 0.095 - 0.012 * scull, -0.110 + 0.030 * scull), 58 + 8 * scull, 20, splay=s * 12)
+    rig.tail(0, 0.4, wave=4, phase=a - 1)
+    for n in NAME.values():
+        rig.turn(f"ear{n}", pitch=-26)
+
+
 # name: (pose function, frames, loops)
 CLIPS = {
     "idle": (idle, 120, True),
@@ -735,6 +823,10 @@ CLIPS = {
     "dive": (dive, 30, True),
     "flare": (flare, 30, True),
     "swing": (swing, 24, False),
+    "paddle": (paddle, 20, True),
+    "tread": (tread, 28, True),
+    "undulate": (undulate, 20, True),
+    "hover": (hover, 28, True),
 }
 
 

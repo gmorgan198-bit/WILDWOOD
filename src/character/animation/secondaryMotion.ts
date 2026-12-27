@@ -28,6 +28,7 @@ export class SecondaryMotion {
   private readonly earFlick = [new Spring(260, 18), new Spring(260, 18)];
   private untilFlick = 3;
   private lean = 0;
+  private afloat = 0;
 
   constructor(private readonly rig: CreatureRig) {
     const { stiffness, damping } = config.tail;
@@ -86,19 +87,24 @@ export class SecondaryMotion {
 
   /** Swings out of turns and streams against vertical motion, as a counterweight. */
   private moveTail(view: CharacterView, seconds: number): void {
-    const { glide } = view;
+    const { glide, swim } = view;
+    this.afloat = MathUtils.damp(this.afloat, swim.active ? 1 : 0, 8, seconds);
+    const { scull, lag, steer: helm } = config.swim;
+    const sweep = this.afloat * MathUtils.lerp(scull[0], scull[1], swim.effort) * (1 - swim.under * 0.5);
     const { tailSide, tailLift, fork } = config.glide;
     // In a glide it is a rudder instead: over to the inside of the turn, and up to pitch up.
     const swing = glide.active ? -glide.rudder * tailSide
+      // Water pushes back, so it leans into the turn like a rudder.
+      : swim.active ? view.yawRate * helm
       : -view.yawRate * config.tail.swing * MathUtils.lerp(0.6, 1, Math.min(view.speed / 4, 1));
-    const lift = glide.active ? (glide.attack - 0.52) * tailLift * 4 : MathUtils.clamp(-view.verticalSpeed * config.tail.lift, -0.2, 0.2);
+    const lift = glide.active ? (glide.attack - 0.52) * tailLift * 4 : swim.active ? MathUtils.clamp(-view.verticalSpeed * config.swim.lift, -0.1, 0.1) : MathUtils.clamp(-view.verticalSpeed * config.tail.lift, -0.2, 0.2);
     for (let i = 0; i < TAIL_BONES; i++) {
-      const yaw = (this.tailYaw[i] as Spring).update(swing, seconds);
+      const yaw = (this.tailYaw[i] as Spring).update(swing, seconds) + sweep * Math.sin(swim.stroke * Math.PI * 2 - i * lag);
       const pitch = (this.tailPitch[i] as Spring).update(lift * (0.4 + i * 0.12), seconds);
       add(this.rig.bone(`tail${i + 1}`), MathUtils.clamp(pitch, -0.3, 0.3), MathUtils.clamp(yaw, -config.tail.maxSwing, config.tail.maxSwing));
     }
     // The fork opens in the air, ready to steer.
-    const open = view.grounded || view.climb.phase !== 'off' || view.swing.vine ? 0 : MathUtils.lerp(0.18, fork, glide.active ? glide.open : 0);
+    const open = view.grounded || view.climb.phase !== 'off' || view.swing.vine ? 0 : swim.active ? config.swim.fork : MathUtils.lerp(0.18, fork, glide.active ? glide.open : 0);
     const steer = MathUtils.clamp(view.yawRate * 0.08, -0.25, 0.25);
     add(this.rig.bone('rudderL'), 0, open, steer);
     add(this.rig.bone('rudderR'), 0, -open, steer);

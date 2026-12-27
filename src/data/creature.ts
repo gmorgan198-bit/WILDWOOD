@@ -94,6 +94,11 @@ export const creatureConfig = {
   },
   /** Limbs warp the membranes in a bank, and the tail leans over to steer. */
   glide: { warp: 0.16, tailSide: 0.13, tailLift: 0.05, fork: 0.42 },
+  /**
+   * In water the tail sculls from side to side, more the harder it swims, and leans
+   * over to steer. The wave runs down it, each bone `lag` behind the last.
+   */
+  swim: { blendRate: 8, scull: [0.03, 0.11], lag: 0.75, steer: 0.075, lift: 0.05, fork: 0.34 },
   /** Gallop phase where the forepaws touch down, so running landings flow on. */
   landingStride: 0.45,
 

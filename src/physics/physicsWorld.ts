@@ -110,7 +110,7 @@ function addColliders(world: RAPIER.World, layout: WorldLayout): number {
     return world.createCollider(shape.setTranslation(x, y, z).setRotation(turn)).handle;
   };
 
-  const ground = createGroundGeometry();
+  const ground = createGroundGeometry(layout.river);
   const groundHandle = add(RAPIER.ColliderDesc.trimesh(
     new Float32Array(ground.getAttribute('position').array),
     new Uint32Array(ground.getIndex()?.array ?? []),
@@ -124,7 +124,7 @@ function addColliders(world: RAPIER.World, layout: WorldLayout): number {
   }
 
   const rockPoints = createRockGeometry().getAttribute('position').array;
-  for (const rock of layout.rocks) {
+  for (const rock of [...layout.rocks, ...layout.riverRocks]) {
     const scaled = new Float32Array(rockPoints.length);
     for (let i = 0; i < scaled.length; i++) scaled[i] = (rockPoints[i] ?? 0) * (rock.size[i % 3] ?? 1);
     add(RAPIER.ColliderDesc.convexHull(scaled), rock.x, rock.y, rock.z, new Quaternion().setFromEuler(new Euler(...rock.turn)));
