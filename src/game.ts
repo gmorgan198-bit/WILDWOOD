@@ -5,6 +5,7 @@ import { CharacterInterpolator } from './character/character';
 import { CharacterMovement } from './character/characterMovement';
 import type { Preferences } from './core/preferences';
 import type { Quality } from './data/forest';
+import { movementConfig } from './data/movement';
 import { chooseControls } from './input/controls';
 import type { PlayerInput } from './input/playerInput';
 import { PhysicsWorld } from './physics/physicsWorld';
@@ -12,6 +13,7 @@ import { FollowCamera } from './render/followCamera';
 import { addLighting, type Lighting } from './render/lighting';
 import { Forest } from './render/forest/forest';
 import { WaterEffects } from './render/water/waterEffects';
+import { Herds } from './render/wildlife/herds';
 import { type Interactable, nearestInteractable } from './world/interaction';
 import { createLayout, groundHeight } from './world/layout';
 import { Limb } from './world/limb';
@@ -20,6 +22,7 @@ import { createStems, type Stems } from './world/stem';
 import { River } from './world/river';
 import { createVines, type Vine } from './world/vine';
 import { VineMesh } from './world/vineMesh';
+import { Wildlife } from './wildlife/wildlife';
 import { addGround, addSwing, type Moving } from './render/swing';
 
 /** Wires the parts together. Each part does its own work. */
@@ -35,14 +38,16 @@ export class Game {
   private readonly river = new River();
   private readonly water: WaterEffects;
   private readonly forest: Forest;
+  private readonly wildlife: Wildlife;
+  private readonly herds: Herds;
   private viewHeight = 1;
   private nearby: Interactable | null = null;
 
   private constructor(physics: PhysicsWorld, limbs: readonly Limb[], stems: Stems, vines: readonly Vine[], rig: CreatureRig, private readonly input: PlayerInput, preferences: Preferences) {
     this.lighting = addLighting(this.scene);
     const layout = createLayout();
-    const ground = addGround(this.scene);
-    this.forest = new Forest(this.scene, layout, limbs, ground);
+    this.forest = new Forest(this.scene, layout, limbs);
+    addGround(this.scene, this.forest.ground);
     this.world = addSwing(this.scene, this.forest.wood, this.forest.stone);
     this.setQuality(preferences.quality);
     const index = new LimbIndex([...limbs, ...stems.trees, ...stems.giants]);
@@ -52,7 +57,9 @@ export class Game {
     this.character = new CharacterInterpolator(this.movement);
     this.animator = new CreatureAnimator(rig, physics, index);
     this.scene.add(this.animator.node);
-    this.water = new WaterEffects(this.scene, layout, this.river, ground, this.animator.node, this.forest.stone);
+    this.wildlife = new Wildlife(physics, limbs, stems);
+    this.herds = new Herds(this.scene, this.wildlife);
+    this.water = new WaterEffects(this.scene, layout, this.river, this.forest.ground, this.animator.node, this.forest.stone);
     this.forest.shadeAll(this.animator.node, 'creature');
     this.forest.shadeAll(this.scene);
     this.camera = new FollowCamera(physics, preferences);
@@ -99,6 +106,8 @@ export class Game {
     this.camera.update(this.input.readLook(), view, seconds);
     const under = this.water.update(view, this.camera.camera, alpha, seconds, this.viewHeight);
     this.forest.update(this.camera.camera, view.position, seconds, under);
+    this.wildlife.update(view.position, view.yaw, view.speed / movementConfig.speed.sprint, seconds);
+    this.herds.update();
     this.lighting.follow(view.position);
     this.input.show(chooseControls(this.movement, this.nearby !== null));
   }

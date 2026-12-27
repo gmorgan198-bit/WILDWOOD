@@ -18,7 +18,7 @@ const HEIGHTS = [0, 0.3, 0.8, 1.6, 3, 6, 12, 18, 24, GIANT_HEIGHT] as const;
  * of many alike, so it only adds the surface: round, or following the buttresses of a great tree.
  */
 export class Stem extends Limb {
-  constructor(name: string, climbable: boolean, private readonly foot: { x: number; y: number; z: number }, height: number, climbTo: number,
+  constructor(name: string, climbable: boolean, readonly foot: { x: number; y: number; z: number }, height: number, climbTo: number,
     radiusAt: (up: number) => number, heights: readonly number[],
     /** Bark at a height and a direction round the trunk, where that is not round. */
     private readonly ribs?: (up: number, angle: number) => number) {

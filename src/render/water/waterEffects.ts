@@ -47,10 +47,10 @@ export class WaterEffects {
   private readonly scratch = new Vector3();
 
   /** @param ground patched so its river bed looks right. @param creature likewise, and gets wet. */
-  constructor(private readonly scene: Scene, layout: WorldLayout, private readonly river: River, ground: Mesh, creature: Object3D, stone: MeshStandardMaterial) {
+  constructor(private readonly scene: Scene, layout: WorldLayout, private readonly river: River, ground: MeshStandardMaterial, creature: Object3D, stone: MeshStandardMaterial) {
     this.fog = scene.fog as FogExp2;
     this.above = { colour: this.fog.color.clone(), density: this.fog.density };
-    submerge(ground.material as MeshStandardMaterial, this.shared, { bed: true });
+    submerge(ground, this.shared, { bed: true });
     creature.traverse((node) => {
       if (!(node instanceof Mesh)) return;
       for (const material of [node.material].flat()) {
