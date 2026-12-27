@@ -13,7 +13,7 @@ smoothly there on High. 6C has begun: climbing every tree, and the fix for the f
 (27 Dec 18:00). Wildlife is live (27 Dec 18:19) and runs smoothly on the phone, no issues reported. Falling leaves,
 pollen, dust and fireflies (18:39) and richer colours from a reference photo (18:51) are live. The Ultra setting
 is live (27 Dec 19:03), and its look and smoothness are approved on the phone. Day and night, the last
-of 6C, went out on 27 Dec and wait for phone feedback.
+of 6C, is live (27 Dec 20:33) and its look is approved. Stage 6 is done. Stage 7 has begun.
 
 ## Done
 - M1 foundation: Vite, strict TypeScript, three.js, GitHub Pages deploy.
@@ -179,8 +179,19 @@ of 6C, went out on 27 Dec and wait for phone feedback.
 - Hanging under branches is 3C. Climbing straight up still stops beneath one.
 
 ## Next
-1. Phone test of day and night: look of each time, smoothness on Ultra with the day moving, heat after 10 minutes.
-   Climbing rocks and the waterfall cliff is offered as its own step.
-2. Approve the Stage 4 changes on the phone.
-3. 3C, under branches: hang, move upside down, pull up, drop to a lower branch.
-4. Later: a faster gallop, perhaps 15 to 25 m/s, which needs a bigger world.
+Roadmap, agreed 27 Dec. Each stage is split into small parts, each approved on its own. Every mechanic so far must keep
+working, and the recorded-movement check runs throughout.
+1. Stage 7, climbing: 7A rocks and cliffs, then 7B under branches (was 3C): hang, move upside down, pull up, drop to a lower branch.
+   7A plan, shown 27 Dec and waiting for approval: a 13 m crag at x -39, z 14 (one slender tree goes) with a trail to it.
+   Rock gets a climber of its own beside the tree one, holding any solid rock surface, so tree climbing is not touched.
+   Ledges to stand on, a pull-up over edges, and the waterfall cliff and larger boulders climbable too.
+2. Stage 8, the creature's look: layered fur, and a better face, eyes, nose and whiskers.
+3. Stage 9, a large world: about 1 km across, generated but the same every time, with today's wood at its centre, loaded in
+   pieces round the creature. Every tree climbable. Risks: stutter while loading, and heat.
+4. Stage 10, big water: lakes, wide and deep rivers, tall waterfalls, perhaps a breath limit.
+5. Stage 11, hunting: stalk, chase and pounce on prey. Suggested: no gore. Open: hunger or another reward.
+6. Stage 12, being hunted: predators on the ground, in the trees and in the water, that follow sight, sound and scent.
+   Suggested: a caught creature is hurt and can struggle free, losing little if it fails.
+
+Still open from before: heat on Ultra after 10 minutes with the day moving, a second look at the Stage 4 changes, and a
+faster gallop, perhaps 15 to 25 m/s, once the world is larger.
