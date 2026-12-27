@@ -42,7 +42,7 @@ export class Swimmer {
   under = 0;
   /** Share of the body in the water. */
   submerged = 0;
-  /** 0..1 through a stroke, and how hard it is swimming. */
+  /** 0..1 through a tail beat, and how hard it is swimming. */
   stroke = 0;
   effort = 0;
   /** Holding itself under, until it comes up again. */
@@ -151,9 +151,12 @@ export class Swimmer {
     const fast = intent.sprint && push > 0.3 ? 1 : 0;
     const strength = MathUtils.lerp(thrust.paddle[fast], thrust.swim[fast], under) * push * facing;
     this.effort = MathUtils.damp(this.effort, Math.min(strength / thrust.paddle[1] + Math.abs(climb) * 0.35 * under, 1), 5, dt);
-    this.stroke = (this.stroke + MathUtils.lerp(stroke.rest, stroke.most, Math.sqrt(this.effort)) * dt) % 1;
-    // Each stroke drives hard, then recovers. Two limbs share it, so it pulses twice.
-    const pulse = 1 + stroke.pulse * Math.sin(this.stroke * Math.PI * 4);
+    const slowest = MathUtils.lerp(stroke.surface[0], stroke.under[0], under);
+    const fastest = MathUtils.lerp(stroke.surface[1], stroke.under[1], under);
+    this.stroke = (this.stroke + MathUtils.lerp(slowest, fastest, Math.sqrt(this.effort)) * dt) % 1;
+    // It surges as the tail sweeps through the middle, where it moves fastest, and coasts at each end.
+    const beat = this.stroke * Math.PI * 2 - stroke.lag;
+    const pulse = 1 - stroke.pulse * Math.cos(beat * 2) + stroke.down * under * Math.sin(beat);
 
     // Drag is against the water, not the ground, so a current carries it along.
     rel.set(velocity.x - water.flowX, velocity.y, velocity.z - water.flowZ);

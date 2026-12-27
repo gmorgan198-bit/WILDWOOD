@@ -95,10 +95,10 @@ export const creatureConfig = {
   /** Limbs warp the membranes in a bank, and the tail leans over to steer. */
   glide: { warp: 0.16, tailSide: 0.13, tailLift: 0.05, fork: 0.42 },
   /**
-   * In water the tail sculls from side to side, more the harder it swims, and leans
-   * over to steer. The wave runs down it, each bone `lag` behind the last.
+   * In water the clips beat the tail, and it leans over to steer. At the surface they also
+   * roll it on edge by `roll` at the tip, which is TAIL_ROLL in art/creature/motion.py.
    */
-  swim: { blendRate: 8, scull: [0.03, 0.11], lag: 0.75, steer: 0.075, lift: 0.05, fork: 0.34 },
+  swim: { blendRate: 8, steer: 0.045, lift: 0.05, fork: 0.42, roll: 1.29 },
   /** Gallop phase where the forepaws touch down, so running landings flow on. */
   landingStride: 0.45,
 

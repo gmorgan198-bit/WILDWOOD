@@ -5,7 +5,8 @@ Creature rig and Stage 2 (movement): built and deployed, feel approved on the ph
 Stage 3A (trunks) and 3B (on branches) are approved. 3C (under branches) is parked.
 Stage 4 (gliding and vine swinging) is live and works on the phone. Easier vine catching and a longer glide, from phone
 feedback, are live and waiting for a second look.
-Stage 5 (water and swimming) is built and checked here, and waits for its phone test.
+Stage 5 (water and swimming) is live (27 Dec 10:15).
+Controls overhaul and tail-driven swimming are built and checked here, not merged. They wait for approval and a phone test.
 
 ## Done
 - M1 foundation: Vite, strict TypeScript, three.js, GitHub Pages deploy.
@@ -34,6 +35,9 @@ Stage 5 (water and swimming) is built and checked here, and waits for its phone 
   and still pond, each with its own depth and current. Paddle, sprint, float, turn, dive, swim under
   water, come up, leap out, wade, walk out. Four new clips. Moving surface, reflections, foam, ripples,
   splashes, bubbles, mist, caustics, drifting leaves, wet fur that drips and dries.
+- Controls overhaul: three button places instead of four buttons, shown only when useful, with pictures
+  and labels. Running is a push past the stick's outer ring. One menu button for settings and fullscreen.
+- Swimming by tail: under water a wave up and down the body, at the surface slow sweeps from side to side.
 - Fixed from 3B: landing on a branch while facing the trunk could slide the creature metres along it.
 
 ## Decisions
@@ -46,7 +50,12 @@ Stage 5 (water and swimming) is built and checked here, and waits for its phone 
 - Letting go keeps the exact speed. There is no Grab button (phone feedback): it goes for a
   vine it is flying at and reaches out for it. Steering away or holding Dive passes it by.
 - After phone feedback the glide sinks about a third slower: 3.9 m forward for each 1 m down.
-- The full control and button overhaul waits until swimming has added its controls.
+- Each button place keeps its meaning: main jumps or leaves, low goes down, top climbs, goes up or
+  crouches. `src/input/controls.ts` decides what is shown, and `check-controls.mjs` presses all of it.
+- Fold is its own command. Jump in a glide used to fold and open again one step later, so it did nothing.
+- The swimming wave outruns the water, its tip sweeps about a third of the distance covered in a beat,
+  and the push comes as the tail crosses the middle. At the surface the tail rolls on edge so its fork
+  meets the water. Average speeds are the same as before.
 - Each build has a version, shown in the overlay. The page compares it with the site's
   `version.json` and offers a reload when it is old, because phones bring back old pages.
 - The river is data in `src/data/river.ts`. Ground, collision, water, foam and physics all follow it.
@@ -95,6 +104,8 @@ Stage 5 (water and swimming) is built and checked here, and waits for its phone 
 - One phone reading so far, standing still near the start, before Stage 4: 60 fps, worst frame
   16.7 ms, 26 draw calls, 138k triangles. Not yet measured: moving, Stage 4, heat after 10 minutes.
 - Water has not been measured on the phone. Here it is 24 to 36 draw calls and under 265k triangles.
+- Rare snap of about 33 degrees in one frame climbing at one treetop (11.4 m). It was already live, and
+  the random play in the checks only meets it with other seeds. Left alone, as climbing is approved.
 - Reflections do not show the creature or other moving things.
 - There is no breath limit yet, and the creature does not shake itself dry.
 - The river banks, rocks and cliff are placeholders, like the trees.
@@ -111,8 +122,8 @@ Stage 5 (water and swimming) is built and checked here, and waits for its phone 
 - Tree crowns have no collision, so the camera can pass through leaves.
 
 ## Next
-1. Phone test of Stage 5: fps mid-river, at the waterfall and under water, and heat after 10 minutes.
+1. Approve the controls and swimming, then test on the phone: thumb reach, running by stick, and fps
+   mid-river, at the waterfall and under water, and heat after 10 minutes.
 2. Approve the Stage 4 changes on the phone, and decide whether to fix the trunk leap flip.
-3. Overhaul the controls and buttons, now that all the moves they must serve exist.
-4. 3C, under branches: hang, move upside down, pull up, drop to a lower branch.
-5. Later: a faster gallop, perhaps 15 to 25 m/s, which needs a bigger world.
+3. 3C, under branches: hang, move upside down, pull up, drop to a lower branch.
+4. Later: a faster gallop, perhaps 15 to 25 m/s, which needs a bigger world.

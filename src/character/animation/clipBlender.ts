@@ -78,7 +78,8 @@ export class ClipBlender {
       wanted.swing = 1;
     } else if (view.swim.active) {
       const { under, effort } = view.swim;
-      const working = MathUtils.smoothstep(effort, 0.05, 0.3);
+      // The harder it swims, the wider the tail sweeps.
+      const working = MathUtils.smoothstep(effort, 0.05, 0.3) * MathUtils.lerp(0.65, 1, effort);
       wanted.undulate = under * working;
       wanted.hover = under * (1 - working);
       wanted.paddle = (1 - under) * working;

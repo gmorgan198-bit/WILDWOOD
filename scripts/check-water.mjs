@@ -213,7 +213,8 @@ try {
   { // Six minutes of frantic play all over the river and the hill.
     let seed = 11, bad = 0, worst = { step: 0, turn: 0 }, where = '', deepest = 0;
     const random = () => ((seed = (seed * 16807) % 2147483647) / 2147483647), seen = new Set();
-    let c = null, look = null, now = null;
+    let c = null, look = null, now = null, inside = 0;
+    const middle = new Vector3(), out = new Vector3();
     for (let i = 0; i < 360 * 60; i++) {
       if (i % 900 === 0) { const x = -40 + random() * 84, z = -36 + random() * 20; c = make(x, groundHeight(x, z) + 0.6 + random() * 5, z); look = watch(c); }
       if (i % 30 === 0) { const a = random() * 7; now = towards(a, random() < 0.15 ? 0 : random(), { sprint: random() < 0.5, crouchHeld: random() < 0.3, jumpHeld: random() < 0.4 }); }
@@ -224,10 +225,13 @@ try {
       seen.add(c.state);
       if (!tree && !c.onTree && look.seen.turn > worst.turn && look.seen.turn < 1) { worst.turn = look.seen.turn; where = c.state; }
       worst.step = Math.max(worst.step, look.seen.step);
-      const floor = physics.floorBelow(c.position.x, c.position.y + 0.8, c.position.z, 60);
+      // From the middle of the body: from any higher, a rock it is swimming beneath looks like the floor.
+      middle.copy(c.position).setY(c.position.y + 0.26);
+      if (physics.overlap(middle, 0.05, out) > 0.05) inside++;
+      const floor = physics.floorBelow(middle.x, middle.y, middle.z, 60);
       if (!Number.isFinite(c.position.x + c.attitude.w) || floor === null || c.position.y < floor - 0.2) { bad++; deepest = Math.max(deepest, floor === null ? 99 : floor - c.position.y); }
     }
-    check('random water play: never lost', bad === 0, `${bad} bad steps${bad ? `, ${deepest.toFixed(2)} m` : ''}`);
+    check('random water play: never lost', bad === 0 && inside === 0, `${bad} bad steps, ${inside} inside something solid${bad ? `, ${deepest.toFixed(2)} m` : ''}`);
     check('random water play: no snapping', worst.step < 0.42 && worst.turn < 0.35, `largest step ${worst.step.toFixed(3)} m, turn ${degrees(worst.turn)} degrees in ${where}`);
     check('random water play: every state seen', ['float', 'paddle', 'swim', 'rise', 'jog'].every((s) => seen.has(s)), `${seen.size} states`);
   }

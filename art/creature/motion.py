@@ -705,89 +705,112 @@ def swing(rig, t):
 
 
 # ---------------------------------------------------------------- swimming
-# The game sets the time of these from the swimmer's own stroke, so frames only set detail.
-# The pull takes about a third of the cycle and the recovery the rest, as in a dog's paddle.
-PULL = 0.34
+# The game sets the time of these from the swimmer's own stroke, one full tail beat a cycle.
+#
+# Seals and dolphins are pushed along by a wave that starts small at the shoulders and grows
+# towards the tail. The water it throws back is what drives them, so three things must hold:
+# the wave runs backwards faster than the animal swims, its tip sweeps about a third of the
+# distance covered in a beat, and the head barely moves. Under water the wave is up and down.
+# At the surface it is slow and side to side, like an otter's or a crocodile's, with the tail
+# rolled on edge so that the fork meets the water flat on.
+# swimming.ts times the push of each beat to WAVE_LENGTH, so change them together.
+WAVE_LENGTH = 1.8
+TAIL_ROLL = 74
+#        nose, shoulders, hips, tail root, middle, tip: distance ahead and size of the sweep
+SWEEP = [[-0.90, -0.60, -0.40, -0.225, -0.165, 0.12, 0.26], [0.245, 0.160, 0.095, 0.052, 0.042, 0.012, 0.010]]
+sweep_size = PchipInterpolator(*SWEEP)
+TAIL = [f"tail{i + 1}" for i in range(7)]
 
 
-def oar(phase, front, back, low, high):
-    """One paw's paddle: pulls back low and spread, comes forward high and folded.
-    Returns forward offset, height, and how folded the paw is."""
-    phase = phase % 1
-    if phase < PULL:
-        t = phase / PULL
-        ease = t * t * (3 - 2 * t)
-        return front + (back - front) * ease, low + 0.012 * np.cos(np.pi * t) ** 2, 0.0
-    t = (phase - PULL) / (1 - PULL)
-    ease = t * t * (3 - 2 * t)
-    rise = np.sin(np.pi * t) ** 1.2
-    return back + (front - back) * ease, low + 0.012 + (high - low) * rise, rise
+def sweep(z, a, size=1.0):
+    """How far the wave carries the body aside at a distance ahead of the root."""
+    return size * float(sweep_size(np.clip(z, -0.9, 0.26))) * np.cos(a + TAU * z / WAVE_LENGTH)
 
 
-def stroke(rig, t, reach, kick, wide):
-    """Paddles all four, diagonal pairs together, the hind feet doing most of it."""
-    for k, s in enumerate(SIDES):
-        z, y, fold = oar(t + 0.5 * k, 0.085 * reach, -0.075 * reach, 0.055, 0.125)
-        rig.fore(s, v(s * wide * (1 - fold), y, z + 0.045), 10 + 62 * fold - 14 * (1 - fold), 60 * fold - 8, splay=s * 9 * (1 - fold))
-        z, y, fold = oar(t + 0.5 * (1 - k), 0.075 * kick, -0.150 * kick, 0.035, 0.115)
-        rig.hind(s, v(s * wide * (1 - fold), y, z - 0.020), 30 + 34 * fold, 44 * fold - 8, splay=s * 10 * (1 - fold))
+def swim_wave(rig, a, size, side=False, sink=0.0, curve=0.25):
+    """Bends the spine and tail along the wave. `side` lays it over, `sink` lowers the tail
+    towards its tip in degrees, and `curve` is how much of the tail's resting shape stays."""
+    def bend(name, z0, z1, rest=0.0, drop=0.0, roll=0.0):
+        slope = np.degrees(np.arctan2(sweep(z0, a, size) - sweep(z1, a, size), z0 - z1))
+        # Straightens first, then rolls, then bends, so rolling never swings it to one side.
+        turn = (euler(yaw=slope, pitch=-drop, roll=roll) if side else euler(pitch=-drop - slope)) @ euler(pitch=rest)
+        if name == "hips":
+            rig.local[rig.s.index[name]] = turn
+        else:
+            rig.aim(name, turn)
+
+    at = sweep(-0.165, a, size)
+    rig.move("hips", *((at, 0, 0) if side else (0, at, 0)))
+    bend("hips", -0.07, -0.225)
+    for name, z0, z1 in (("spine1", 0.025, -0.07), ("spine2", 0.12, 0.025), ("chest", 0.205, 0.12)):
+        bend(name, z0, z1)
+    for i, name in enumerate(TAIL):
+        here = rig.s.at(name)
+        after = rig.s.at(TAIL[i + 1]) if i < 6 else rig.s.at("rudderL")
+        rest = np.degrees(np.arctan2(here[1] - after[1], here[2] - after[2]))
+        # Takes out most of the resting droop and curl, so it streams out straight behind.
+        bend(name, here[2], after[2], rest, rest * curve + sink * (i + 1) / 7, TAIL_ROLL * (i + 1) / 7 if side else 0)
+
+
+def flippers(rig, a, size, side=False):
+    """Forelegs folded back along the chest, trimming a little."""
+    for s in SIDES:
+        trim = np.sin(a + 0.9 + 0.3 * s) * size
+        lift = 0 if side else sweep(0.0, a, size)
+        rig.fore(s, v(-s * 0.004 + s * 0.008 * trim, 0.190 + lift, -0.300 + 0.012 * trim), 96, 20, reach=-0.10)
 
 
 def paddle(rig, t):
-    """At the surface: head up, back low, legs working underneath."""
+    """At the surface: slow sweeps of the tail from side to side, head up and steady,
+    legs trailing, the hind feet pushing off in turn with the tail."""
     a = TAU * t
-    rig.move("hips", 0.004 * np.sin(a), 0.004 * np.sin(2 * a), 0)
-    rig.turn("hips", pitch=-3, yaw=4 * np.cos(a), roll=3 * np.sin(a))
-    rig.spine(-7, yaw=-7 * np.cos(a), roll=-3 * np.sin(a))
-    rig.look(pitch=-3 + np.sin(2 * a), neck=-20 + 1.5 * np.sin(2 * a))
-    stroke(rig, t, 1.0, 1.0, 0.012)
-    rig.tail(2, 0.2, wave=1.5, phase=a)
+    rig.move("hips", 0, -0.012, 0)
+    swim_wave(rig, a, 0.9, side=True, sink=7)
+    rig.look(pitch=-3, neck=-20)
+    flippers(rig, a, 0.6, side=True)
+    for s in SIDES:
+        kick = np.cos(a - 1.3) * s
+        rig.hind(s, v(sweep(-0.42, a, 0.9) * 0.8 + s * 0.012, 0.135 + 0.018 * kick, -0.270 + 0.030 * kick), 88 + 8 * kick, 34 - 8 * kick, splay=s * 6)
     for n in NAME.values():
         rig.turn(f"ear{n}", pitch=-10)
 
 
 def tread(rig, t):
-    """Floating: small slow strokes, legs wide, looking about."""
+    """Floating: legs hang loose and scull a little, the tail stirs, looking about."""
     a = TAU * t
-    rig.move("hips", 0, 0.005 * np.sin(a), 0)
-    rig.turn("hips", pitch=-9, roll=2 * np.sin(a))
-    rig.spine(-2, roll=-2 * np.sin(a))
+    rig.move("hips", 0, 0.004 * np.sin(a), 0)
+    swim_wave(rig, a, 0.32, side=True, sink=16, curve=0.5)
     rig.look(pitch=-2, neck=-14 + np.sin(a))
-    stroke(rig, t, 0.5, 0.45, 0.040)
-    rig.tail(-4, 1.6, wave=2.5, phase=a)
+    for s in SIDES:
+        scull = np.sin(a + 0.8 * s)
+        rig.fore(s, v(s * (0.040 + 0.012 * scull), 0.070 + 0.010 * scull, 0.030 - 0.018 * scull), 28 + 8 * scull, 14, splay=s * 10)
+        rig.hind(s, v(s * 0.036, 0.062 - 0.010 * scull, -0.070 + 0.025 * scull), 42 + 6 * scull, 16, splay=s * 10)
 
 
 def undulate(rig, t):
-    """Under water: a wave runs down the back into the tail, and both hind feet
-    kick with it, as an otter's do. Forelegs lie back along the chest."""
+    """Under water: the wave runs down the back and whips up and down through the tail.
+    The hind feet lie together beside its root and ride the wave as a second fluke."""
     a = TAU * t
-    drive = np.sin(a)  # +1 back rounded, legs gathered; -1 stretched, legs thrown back
-    rig.move("hips", 0, 0.014 * np.sin(a - 0.6), 0.008 * drive)
-    rig.turn("hips", pitch=-9 * np.sin(a - 0.9))
-    rig.spine(1 + 15 * drive)
-    rig.look(pitch=2 + 2 * np.sin(a + 0.5), neck=1 + 5 * np.sin(a + 0.8))
+    swim_wave(rig, a, 1.0)
+    rig.look(pitch=2 + 1.5 * np.sin(a + 0.5), neck=1 + 3 * np.sin(a + 0.8))
+    flippers(rig, a, 1.0)
     for s in SIDES:
-        scull = np.sin(a + 0.9 + 0.3 * s)
-        rig.fore(s, v(-s * 0.012 + s * 0.012 * scull, 0.165, -0.225 + 0.018 * scull), 92, 24, reach=-0.07)
-        gather = 0.5 + 0.5 * np.sin(a + 0.12 * s)
-        rig.hind(s, v(s * 0.018, 0.175 - 0.070 * gather, -0.330 + 0.270 * gather), 96 - 40 * gather, 40 - 44 * gather, splay=s * 10 * (1 - gather))
-    rig.tail(1, 0, wave=8.5, phase=a - 1.6)
+        # A little behind the body, as something loose in the water would be.
+        ride = sweep(-0.47, a - 0.45)
+        rig.hind(s, v(-s * 0.012, 0.175 + ride, -0.300), 96 - 160 * ride, 30 - 120 * ride, splay=s * 4)
     for n in NAME.values():
         rig.turn(f"ear{n}", pitch=-38)
 
 
 def hover(rig, t):
-    """Holding still under water, limbs loose, sculling just enough to stay put."""
+    """Holding still or coasting under water, limbs loose, the tail barely waving."""
     a = TAU * t
-    rig.move("hips", 0, 0.006 * np.sin(a), 0)
-    rig.turn("hips", pitch=2 * np.sin(a))
-    rig.spine(4 + 3 * np.sin(a - 0.5))
+    swim_wave(rig, a, 0.28)
     rig.look(pitch=4, neck=-3 + 2 * np.sin(a))
     for s in SIDES:
         scull = np.sin(a + 1.2 * s)
         rig.fore(s, v(s * (0.045 + 0.015 * scull), 0.090 + 0.012 * scull, 0.020 - 0.020 * scull), 40 + 10 * scull, 18, splay=s * 12)
-        rig.hind(s, v(s * 0.040, 0.095 - 0.012 * scull, -0.110 + 0.030 * scull), 58 + 8 * scull, 20, splay=s * 12)
-    rig.tail(0, 0.4, wave=4, phase=a - 1)
+        rig.hind(s, v(s * 0.030, 0.120 - 0.010 * scull, -0.170 + 0.020 * scull), 70 + 6 * scull, 22, splay=s * 10)
     for n in NAME.values():
         rig.turn(f"ear{n}", pitch=-26)
 
