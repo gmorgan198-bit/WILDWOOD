@@ -14,7 +14,7 @@ smoothly there on High. 6C has begun: climbing every tree, and the fix for the f
 pollen, dust and fireflies (18:39) and richer colours from a reference photo (18:51) are live. The Ultra setting
 is live (27 Dec 19:03), and its look and smoothness are approved on the phone. Day and night, the last
 of 6C, is live (27 Dec 20:33) and its look is approved. Stage 6 is done.
-Stage 7A, climbing rock, is built on the branch and waiting for approval. It is not live.
+Stage 7A, climbing rock, is live (27 Dec 21:22) and waiting for phone feedback.
 
 ## Done
 - M1 foundation: Vite, strict TypeScript, three.js, GitHub Pages deploy.
