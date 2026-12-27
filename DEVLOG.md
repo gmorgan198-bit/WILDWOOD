@@ -72,7 +72,8 @@ Stage 4 (gliding and vine swinging) is built and waiting for approval on the pho
   redistribution, and log them in `ASSETS.md`.
 
 ## Known issues
-- No phone measurements yet: fps, worst frame time, heat, control feel.
+- One phone reading so far, standing still near the start, before Stage 4: 60 fps, worst frame
+  16.7 ms, 26 draw calls, 138k triangles. Not yet measured: moving, Stage 4, heat after 10 minutes.
 - First download is about 3 MB, mostly Rapier's embedded engine.
 - Frame rate is uncapped. Decide on a cap after the phone test.
 - A leap off a trunk that is steered more than half a turn in the air can flip over in one
