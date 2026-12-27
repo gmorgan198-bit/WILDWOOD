@@ -89,8 +89,7 @@ export class SecondaryMotion {
   private moveTail(view: CharacterView, seconds: number): void {
     const { glide, swim } = view;
     this.afloat = MathUtils.damp(this.afloat, swim.active ? 1 : 0, 8, seconds);
-    const { scull, lag, steer: helm } = config.swim;
-    const sweep = this.afloat * MathUtils.lerp(scull[0], scull[1], swim.effort) * (1 - swim.under * 0.5);
+    const { steer: helm, roll } = config.swim;
     const { tailSide, tailLift, fork } = config.glide;
     // In a glide it is a rudder instead: over to the inside of the turn, and up to pitch up.
     const swing = glide.active ? -glide.rudder * tailSide
@@ -99,9 +98,13 @@ export class SecondaryMotion {
       : -view.yawRate * config.tail.swing * MathUtils.lerp(0.6, 1, Math.min(view.speed / 4, 1));
     const lift = glide.active ? (glide.attack - 0.52) * tailLift * 4 : swim.active ? MathUtils.clamp(-view.verticalSpeed * config.swim.lift, -0.1, 0.1) : MathUtils.clamp(-view.verticalSpeed * config.tail.lift, -0.2, 0.2);
     for (let i = 0; i < TAIL_BONES; i++) {
-      const yaw = (this.tailYaw[i] as Spring).update(swing, seconds) + sweep * Math.sin(swim.stroke * Math.PI * 2 - i * lag);
+      const yaw = (this.tailYaw[i] as Spring).update(swing, seconds);
       const pitch = (this.tailPitch[i] as Spring).update(lift * (0.4 + i * 0.12), seconds);
-      add(this.rig.bone(`tail${i + 1}`), MathUtils.clamp(pitch, -0.3, 0.3), MathUtils.clamp(yaw, -config.tail.maxSwing, config.tail.maxSwing));
+      const [up, side] = [MathUtils.clamp(pitch, -0.3, 0.3), MathUtils.clamp(yaw, -config.tail.maxSwing, config.tail.maxSwing)];
+      // Swimming at the surface the tail is on edge, but it still steers sideways.
+      const edge = (this.afloat * (1 - swim.under) * roll * (i + 1)) / TAIL_BONES;
+      const [sin, cos] = [Math.sin(edge), Math.cos(edge)];
+      add(this.rig.bone(`tail${i + 1}`), up * cos + side * sin, side * cos - up * sin);
     }
     // The fork opens in the air, ready to steer.
     const open = view.grounded || view.climb.phase !== 'off' || view.swing.vine ? 0 : swim.active ? config.swim.fork : MathUtils.lerp(0.18, fork, glide.active ? glide.open : 0);

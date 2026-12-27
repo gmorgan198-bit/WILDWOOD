@@ -23,6 +23,8 @@ import type { TreeMoveKind } from './treeMove';
 /** What the player wants, already turned into world directions. */
 export interface MoveIntent extends BranchIntent {
   jumpHeld: boolean;
+  /** Folds the membranes in a glide. */
+  foldPressed?: boolean;
   /** The Crouch and action buttons held down: dive, and up or down a vine. */
   crouchHeld?: boolean;
   actionHeld?: boolean;
@@ -76,6 +78,8 @@ export class CharacterMovement {
   splashes = 0;
   /** True when the Climb button would do something. */
   canClimb = false;
+  /** True in the air when the Jump button would open the membranes. */
+  canGlide = false;
 
   private readonly sensor: GroundSensor;
   private readonly body: BodyCollider;
@@ -292,6 +296,7 @@ export class CharacterMovement {
     const { glider } = this;
     const { open, land } = glidingConfig;
     this.crashed = Math.max(0, this.crashed - dt);
+    this.canGlide = false;
     if (this.grounded) {
       this.folded = this.offVine = false;
       if (glider.active) glider.stop();
@@ -299,17 +304,19 @@ export class CharacterMovement {
     }
     if (glider.active) {
       const touching = glider.contactIn < land.fold && this.landingIn < 0.2;
-      if (!intent.jumpPressed && !touching && this.crashed === 0) return;
-      this.folded = intent.jumpPressed;
+      if (!intent.foldPressed && !intent.jumpPressed && !touching && this.crashed === 0) return;
       glider.stop();
       this.startFall(0.25);
+      // Folded by hand it stays folded, until opened by hand. Otherwise it may open again by itself.
+      this.folded = intent.foldPressed === true;
       this.airProgress = 0;
       return;
     }
     if (this.crashed > 0 || this.aimed) return;
     const { x, y, z } = this.position;
     const height = y - (this.physics.floorBelow(x, y + 0.3, z, 12) ?? -Infinity);
-    const byHand = intent.jumpPressed && this.airTime > 0.15 && height > open.byHand;
+    this.canGlide = this.airTime > 0.15 && height > open.byHand;
+    const byHand = intent.jumpPressed && this.canGlide;
     const going = Math.hypot(intent.x, intent.z) > open.push || this.horizontalSpeed > open.speed;
     const ready = !this.folded && going && height > open.height && this.landingIn > open.landingIn
       && this.velocity.y < (this.offVine ? 4 : open.rising) && (this.offBranch || this.righting >= 0.6)

@@ -4,6 +4,7 @@ import { CreatureRig } from './character/animation/creatureRig';
 import { CharacterInterpolator } from './character/character';
 import { CharacterMovement } from './character/characterMovement';
 import type { Preferences } from './core/preferences';
+import { chooseControls } from './input/controls';
 import type { PlayerInput } from './input/playerInput';
 import { PhysicsWorld } from './physics/physicsWorld';
 import { FollowCamera } from './render/followCamera';
@@ -86,17 +87,6 @@ export class Game {
     this.camera.update(this.input.readLook(), view, seconds);
     this.water.update(view, this.camera.camera, alpha, seconds, this.viewHeight);
     this.lighting.follow(view.position);
-    this.input.offerAction(this.nearby?.label ?? this.climbLabel());
-    const { branch, glider, swinger, swimmer } = this.movement;
-    this.input.offerJump(swimmer.active && swimmer.under > 0.5 ? 'Up' : 'Jump');
-    this.input.offerCrouch(swinger.active ? 'Down' : swimmer.active ? 'Dive' : glider.active ? 'Dive' : branch.active ? 'Crouch' : null, branch.crouched);
-  }
-
-  private climbLabel(): string | null {
-    const { climber, branch, swinger } = this.movement;
-    if (swinger.active) return 'Up';
-    if (branch.atTrunk) return 'Climb';
-    if (climber.phase === 'hold' || branch.phase === 'hold') return 'Drop';
-    return this.movement.canClimb ? 'Climb' : null;
+    this.input.show(chooseControls(this.movement, this.nearby !== null));
   }
 }

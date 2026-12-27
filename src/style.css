@@ -43,18 +43,29 @@ button {
   touch-action: manipulation;
 }
 
-#top-buttons {
+#settings {
   position: fixed;
-  top: calc(8px + env(safe-area-inset-top));
-  right: calc(8px + env(safe-area-inset-right));
-  display: flex;
-  gap: 8px;
+  top: calc(10px + env(safe-area-inset-top));
+  right: calc(16px + env(safe-area-inset-right));
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  border: 1.5px solid rgb(203 184 140 / 40%);
+  border-radius: 50%;
+  background: rgb(30 32 23 / 62%);
 }
 
-#top-buttons button {
-  min-height: 44px;
-  padding: 0 14px;
-  font-size: 14px;
+#settings svg { width: 22px; }
+
+svg {
+  fill: none;
+  stroke: #eadfc3;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
 }
 
 #update {
@@ -92,7 +103,7 @@ button {
 
 #stick.active { opacity: 1; }
 
-#stick::before, #knob::before {
+#stick::before, #stick::after, #knob::before {
   content: '';
   position: absolute;
   border-radius: 50%;
@@ -100,72 +111,116 @@ button {
 }
 
 #stick::before {
-  width: 132px;
-  height: 132px;
-  border: 2px solid rgb(230 235 228 / 35%);
-  background: rgb(10 15 12 / 25%);
+  width: 116px;
+  height: 116px;
+  border: 2px solid rgb(203 184 140 / 50%);
+  background: rgb(30 32 23 / 28%);
 }
+
+/* The run ring. Its size is set with the stick's own sensitivity. */
+#stick::after {
+  width: calc(var(--run, 92px) * 2);
+  height: calc(var(--run, 92px) * 2);
+  border: 2px dashed rgb(203 184 140 / 38%);
+}
+
+#stick span {
+  position: absolute;
+  bottom: calc(var(--run, 92px) + 5px);
+  font-size: 13px;
+  font-weight: 600;
+  opacity: 0.75;
+  text-shadow: 0 1px 4px #000;
+  transform: translateX(-50%);
+}
+
+#stick.running::after { border-color: rgb(222 170 90 / 90%); }
+#stick.running span { opacity: 0; }
 
 #knob { position: absolute; }
 
 #knob::before {
-  width: 56px;
-  height: 56px;
-  background: rgb(230 235 228 / 55%);
+  width: 54px;
+  height: 54px;
+  background: rgb(222 212 186 / 62%);
 }
 
+#stick.running #knob::before { background: rgb(214 160 84 / 85%); }
+
+/* A slice of dark wood, with faint growth rings. */
 .control {
   position: fixed;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 2px solid rgb(203 184 140 / 55%);
   border-radius: 50%;
+  background:
+    repeating-radial-gradient(circle at 44% 47%, rgb(214 186 132 / 0%) 0 5px, rgb(214 186 132 / 9%) 6px 7px),
+    radial-gradient(circle at 40% 32%, rgb(76 63 44 / 80%), rgb(30 32 23 / 78%) 78%);
+  color: #f1e8d2;
+  font-weight: 600;
+  line-height: 1.1;
   touch-action: none;
+  transition: opacity 0.14s, transform 0.08s;
 }
 
-.control.pressed, .control.on { background: rgb(150 110 60 / 75%); }
-
-#jump {
-  right: calc(26px + env(safe-area-inset-right));
-  bottom: calc(26px + env(safe-area-inset-bottom));
-  width: 92px;
-  height: 92px;
+/* Thumbs miss by a little, so the touch area is wider than the picture. */
+.control::after {
+  content: '';
+  position: absolute;
+  inset: -9px;
+  border-radius: 50%;
 }
 
-#sprint {
-  right: calc(134px + env(safe-area-inset-right));
+.control svg { width: 38%; }
+.control span { pointer-events: none; }
+.control.away { opacity: 0; pointer-events: none; }
+.control.on { border-color: #e0ad62; box-shadow: inset 0 0 0 3px rgb(214 160 84 / 45%); }
+.control.pressed { border-color: #f0c27c; background-color: rgb(150 104 50 / 60%); transform: scale(0.95); }
+
+#main {
+  right: calc(28px + env(safe-area-inset-right));
+  bottom: calc(28px + env(safe-area-inset-bottom));
+  width: 96px;
+  height: 96px;
+  font-size: 17px;
+}
+
+#low, #top {
+  width: 72px;
+  height: 72px;
+  font-size: 15px;
+}
+
+#low {
+  right: calc(142px + env(safe-area-inset-right));
   bottom: calc(22px + env(safe-area-inset-bottom));
-  width: 70px;
-  height: 70px;
-  font-size: 14px;
 }
 
-#action {
-  right: calc(110px + env(safe-area-inset-right));
-  bottom: calc(108px + env(safe-area-inset-bottom));
-  width: 70px;
-  height: 70px;
-  font-size: 14px;
-}
-
-#crouch {
-  right: calc(30px + env(safe-area-inset-right));
-  bottom: calc(134px + env(safe-area-inset-bottom));
-  width: 60px;
-  height: 60px;
-  font-size: 13px;
+#top {
+  right: calc(114px + env(safe-area-inset-right));
+  bottom: calc(116px + env(safe-area-inset-bottom));
 }
 
 #settings-panel {
   position: fixed;
-  top: calc(60px + env(safe-area-inset-top));
-  right: calc(8px + env(safe-area-inset-right));
+  z-index: 1;
+  top: calc(66px + env(safe-area-inset-top));
+  right: calc(16px + env(safe-area-inset-right));
   display: grid;
   gap: 4px;
-  max-height: calc(100% - 72px);
+  max-height: calc(100% - 78px);
   padding: 10px 16px;
   overflow-y: auto;
   border-radius: 8px;
-  background: rgb(10 15 12 / 92%);
+  background: rgb(30 32 23 / 94%);
   font-size: 14px;
 }
+
+#settings-panel button { min-height: 44px; }
 
 #settings-panel label {
   display: flex;

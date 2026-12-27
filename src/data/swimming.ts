@@ -22,8 +22,14 @@ export const swimmingConfig = {
   /** Paddling and swimming push, metres a second squared. Sprint is the larger. */
   thrust: { paddle: [3.4, 7.4], swim: [4.8, 12], vertical: 8 },
   turn: { surface: 2.6, under: 2.9, response: 5, acceleration: 14 },
-  /** Strokes a second, resting to flat out. Faster swimming mostly takes longer strokes. */
-  stroke: { rest: 0.7, most: 2, power: 0.34, pulse: 0.3 },
+  /**
+   * Tail beats a second, resting to flat out: slow sweeps at the surface, quicker beats
+   * under water, always fast enough that the wave down the body outruns the water.
+   * The tail pushes as it sweeps through the middle, twice a beat, and not at the ends.
+   * `lag` is where in the beat that is, from WAVE_LENGTH in art/creature/motion.py.
+   * Under water the downward beat is the stronger by `down`. None of it changes top speed.
+   */
+  stroke: { surface: [0.45, 1.35], under: [0.7, 2.3], pulse: 0.3, lag: 2.27, down: 0.12 },
   pitch: { surface: 0.1, most: 1.05, rate: 5 },
   roll: { perTurn: 0.16, most: 0.5, rate: 5 },
   /** Leaping out: speed upwards, and at least this much forwards. */

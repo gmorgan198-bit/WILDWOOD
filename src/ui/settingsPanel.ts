@@ -2,7 +2,7 @@ import { type Preferences, savePreferences } from '../core/preferences';
 
 /** Binds the settings form to preferences. Changes apply at once. */
 export function setUpSettings(
-  toggle: HTMLButtonElement, form: HTMLFormElement, overlay: HTMLElement, preferences: Preferences,
+  toggle: HTMLButtonElement, form: HTMLFormElement, view: HTMLElement, overlay: HTMLElement, preferences: Preferences,
 ): void {
   const input = (name: string): HTMLInputElement => form.elements.namedItem(name) as HTMLInputElement;
   const ranges = ['lookSensitivity', 'stickSensitivity', 'cameraDistance'] as const;
@@ -20,10 +20,13 @@ export function setUpSettings(
     savePreferences(preferences);
   });
   form.addEventListener('submit', (event) => event.preventDefault());
-  toggle.addEventListener('click', () => {
+  const open = (on: boolean): void => {
     // Pinching also changes the distance, so refresh on opening.
-    if (form.hidden) show();
-    form.hidden = !form.hidden;
-    toggle.setAttribute('aria-expanded', String(!form.hidden));
-  });
+    if (on) show();
+    form.hidden = !on;
+    toggle.setAttribute('aria-expanded', String(on));
+  };
+  toggle.addEventListener('click', () => open(form.hidden === true));
+  // Touching the forest goes back to the game.
+  view.addEventListener('pointerdown', () => { if (!form.hidden) open(false); });
 }

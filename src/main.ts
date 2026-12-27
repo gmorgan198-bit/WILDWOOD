@@ -22,17 +22,16 @@ async function start(): Promise<void> {
   const preferences = loadPreferences();
   const renderer = createRenderer(canvas);
   setUpFullscreen(element<HTMLButtonElement>('fullscreen'));
-  setUpSettings(element<HTMLButtonElement>('settings'), element<HTMLFormElement>('settings-panel'), debug, preferences);
+  setUpSettings(element<HTMLButtonElement>('settings'), element<HTMLFormElement>('settings-panel'), canvas, debug, preferences);
 
   const input = new PlayerInput({
     view: canvas,
     stickZone: element('stick-zone'),
     stickBase: element('stick'),
     stickKnob: element('knob'),
-    jump: element<HTMLButtonElement>('jump'),
-    sprint: element<HTMLButtonElement>('sprint'),
-    action: element<HTMLButtonElement>('action'),
-    crouch: element<HTMLButtonElement>('crouch'),
+    main: element<HTMLButtonElement>('main'),
+    low: element<HTMLButtonElement>('low'),
+    top: element<HTMLButtonElement>('top'),
   }, preferences);
 
   const game = await Game.create(input, preferences);

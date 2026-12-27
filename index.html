@@ -10,20 +10,19 @@
   </head>
   <body>
     <canvas id="view"></canvas>
-    <div id="stick-zone"><div id="stick"><div id="knob"></div></div></div>
+    <div id="stick-zone"><div id="stick"><span>Run</span><div id="knob"></div></div></div>
     <pre id="debug" aria-hidden="true"></pre>
 
-    <div id="top-buttons">
-      <button id="settings" type="button" aria-expanded="false" aria-controls="settings-panel">Settings</button>
-      <button id="fullscreen" type="button">Fullscreen</button>
-    </div>
+    <button id="settings" type="button" aria-label="Menu" aria-expanded="false" aria-controls="settings-panel">
+      <svg viewBox="0 0 24 24"><path d="M5 7h14M5 12h14M5 17h14" /></svg>
+    </button>
     <button id="update" type="button" hidden>New version. Tap to reload</button>
-    <button id="action" class="control" type="button" hidden></button>
-    <button id="crouch" class="control" type="button" aria-pressed="false" hidden>Crouch</button>
-    <button id="sprint" class="control" type="button" aria-pressed="false">Sprint</button>
-    <button id="jump" class="control" type="button">Jump</button>
+    <button id="top" class="control away" type="button"><svg viewBox="0 0 24 24"><path /></svg><span></span></button>
+    <button id="low" class="control away" type="button"><svg viewBox="0 0 24 24"><path /></svg><span></span></button>
+    <button id="main" class="control away" type="button"><svg viewBox="0 0 24 24"><path /></svg><span></span></button>
 
     <form id="settings-panel" hidden>
+      <button id="fullscreen" type="button">Fullscreen</button>
       <label>Look sensitivity <input name="lookSensitivity" type="range" min="0.3" max="2.5" step="0.1" /></label>
       <label>Stick sensitivity <input name="stickSensitivity" type="range" min="0.6" max="1.8" step="0.1" /></label>
       <label>Camera distance <input name="cameraDistance" type="range" min="1" max="5" step="0.1" /></label>

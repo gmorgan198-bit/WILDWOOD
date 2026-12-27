@@ -4,6 +4,7 @@ import {
 } from 'three';
 import type { CharacterView } from '../../character/character';
 import { FALL, LOWER, RIVER } from '../../data/river';
+import { swimmingConfig } from '../../data/swimming';
 import { waterLook as look } from '../../data/water';
 import { createRockGeometry } from '../../world/geometry';
 import type { WorldLayout } from '../../world/layout';
@@ -33,6 +34,7 @@ export class WaterEffects {
   private readonly fog: FogExp2;
   private splashesSeen = 0;
   private strokeSeen = 0;
+  private readonly tail = new Vector3();
   private nextRipple = 0;
   private wasActive = false;
   private untilRipple = 0;
@@ -188,14 +190,15 @@ export class WaterEffects {
         for (let i = 0; i < view.speed * 2.2; i++) particles.emit('drop', body.x + random(-0.12, 0.12), swim.surface + 0.01, body.z + random(-0.2, 0.2), forward.x * random(0.2, 0.8) + random(-0.4, 0.4), random(0.5, 0.9 + view.speed * 0.3), forward.z * random(0.2, 0.8) + random(-0.4, 0.4), random(0.01, 0.024), 1.2);
       }
     }
-    // Twice a stroke, a paw flicks the surface or leaves bubbles behind it.
-    const beat = Math.floor(swim.stroke * 2);
+    // Each time the tail sweeps through the middle it flicks the surface, or leaves bubbles behind it.
+    const beat = Math.floor((swim.stroke - swimmingConfig.stroke.lag / (Math.PI * 2)) * 2 + 0.5) & 1;
     if (swim.active && beat !== this.strokeSeen && swim.effort > 0.45) {
       const side = beat ? 1 : -1;
-      const [px, pz] = [body.x + Math.cos(view.yaw) * 0.12 * side, body.z - Math.sin(view.yaw) * 0.12 * side];
+      const tail = this.tail.set(atSurface ? 0.1 * side : 0, 0.05, -0.75).applyQuaternion(view.attitude);
+      const [px, py, pz] = [body.x + tail.x, body.y + tail.y, body.z + tail.z];
       for (let i = 0; i < 4 * swim.effort; i++) {
-        if (atSurface) particles.emit('drop', px, swim.surface + 0.01, pz, forward.x * 0.3 + random(-0.4, 0.4), random(0.5, 1.3), forward.z * 0.3 + random(-0.4, 0.4), random(0.009, 0.02), 1);
-        else particles.emit('bubble', px, body.y - 0.1, pz, random(-0.2, 0.2), 0, random(-0.2, 0.2), random(0.007, 0.018), random(0.8, 1.8));
+        if (atSurface) particles.emit('drop', px, swim.surface + 0.01, pz, forward.x * 0.3 + random(-0.4, 0.4), random(0.4, 1), forward.z * 0.3 + random(-0.4, 0.4), random(0.009, 0.02), 1);
+        else particles.emit('bubble', px, py, pz, random(-0.2, 0.2), 0, random(-0.2, 0.2), random(0.007, 0.018), random(0.8, 1.8));
       }
     }
     this.strokeSeen = beat;
