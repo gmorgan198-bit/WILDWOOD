@@ -20,12 +20,14 @@ try {
   const { CharacterMovement } = await load('/src/character/characterMovement.ts');
   const { Limb } = await load('/src/world/limb.ts');
   const { LimbIndex } = await load('/src/world/limbIndex.ts');
+  const { createStems } = await load('/src/world/stem.ts');
   const { createVines } = await load('/src/world/vine.ts');
   const { swingingConfig } = await load('/src/data/swinging.ts');
   const layout = createLayout();
   const limbs = layout.limbs.map((data) => new Limb(data));
-  const index = new LimbIndex(limbs);
-  const physics = await PhysicsWorld.create(layout, limbs);
+  const stems = createStems(layout);
+  const index = new LimbIndex([...limbs, ...stems.trees, ...stems.giants]);
+  const physics = await PhysicsWorld.create(layout, limbs, stems);
   /** Nothing in it at all, for measuring flight on its own. */
   const sky = { castSphere: () => null, heightBelow: () => -900, floorBelow: () => -900, overlap: () => 0, overlapBeside: () => 0, roomBeside: (a, b, c, d, e) => e };
   const DT = 1 / 60;
@@ -301,7 +303,7 @@ try {
     check('practice vine works from the ground', caught && c.swinger.active, `swinging, ${c.velocity.length().toFixed(1)} m/s`);
   }
   { // Four minutes of frantic play in the glade: never lost, never snapping.
-    let seed = 5, bad = 0, flips = 0, worst = { step: 0, turn: 0 }, where = '';
+    let seed = 5, bad = 0, worst = { step: 0, turn: 0 }, where = '';
     const random = () => ((seed = (seed * 16807) % 2147483647) / 2147483647), seen = new Set();
     const perches = index.junctions.filter(({ trunk }) => ['Lookout', 'Arch', 'Far', 'Twin', 'End'].includes(trunk.data.name));
     let c = null, look = null, now = [0, 1, {}];
@@ -314,20 +316,17 @@ try {
         look = watch(c);
       }
       if (i % 40 === 0) now = [random() * 2 - 1, random() * 2 - 0.8, { sprint: random() < 0.5, crouchHeld: random() < 0.2, actionHeld: random() < 0.2 }];
-      const falling = c.leftAttitude.dot(c.upright) < 0;
       look.seen.turn = 0;
       c.step(stick(c.yaw, now[0], now[1], { ...now[2], jumpPressed: random() < 0.02 }), DT);
       look();
       seen.add(c.state);
-      // A leap off a trunk can still flip as in 3A. That is counted, not failed.
-      if (look.seen.turn > 1 && !c.offBranch && falling) flips++;
-      else if (look.seen.turn > worst.turn) { worst.turn = look.seen.turn; where = c.state; }
+      if (look.seen.turn > worst.turn) { worst.turn = look.seen.turn; where = c.state; }
       worst.step = Math.max(worst.step, look.seen.step);
       const floor = physics.floorBelow(c.position.x, c.position.y + 1, c.position.z, 60);
       if (!Number.isFinite(c.position.x + c.attitude.w) || floor === null || c.position.y < floor - 0.3) bad++;
     }
     check('random air play: never lost', bad === 0, `${bad} bad steps`);
-    check('random air play: no snapping', worst.step < 0.42 && worst.turn < 0.35, `largest step ${worst.step.toFixed(3)} m, turn ${degrees(worst.turn)} degrees in ${where}, leaps that flipped as in 3A: ${flips}`);
+    check('random air play: no snapping', worst.step < 0.42 && worst.turn < 0.35, `largest step ${worst.step.toFixed(3)} m, turn ${degrees(worst.turn)} degrees in ${where}`);
     check('random air play: every state seen', ['glide', 'dive', 'flare', 'swing', 'land', 'grab', 'fall', 'rise'].every((state) => seen.has(state)), `${seen.size} states`);
   }
 } finally {

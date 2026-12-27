@@ -8,8 +8,9 @@ feedback, are live and waiting for a second look.
 Stage 5 (water and swimming) is live (27 Dec 10:15).
 Controls overhaul and tail-driven swimming are live (27 Dec 12:31), waiting for phone feedback.
 Stage 6 (forest) is in three parts. 6A, the look and the forest floor, is live (27 Dec 13:18) and runs smoothly on
-the phone on High. 6B, the canopy and linked routes, is built and checked here, not merged.
-6C (wildlife, particles, then day and night) follows after approval.
+the phone on High. 6B, the canopy and linked routes, is live (27 Dec 14:28) and also runs
+smoothly there on High. 6C has begun: every tree can now be climbed, built and checked here, not merged. Wildlife and
+particles come next, then day and night.
 
 ## Done
 - M1 foundation: Vite, strict TypeScript, three.js, GitHub Pages deploy.
@@ -47,6 +48,8 @@ the phone on High. 6B, the canopy and linked routes, is built and checked here, 
 - Stage 6B: six great climbing trees with 18 high branches and three vines, linked to each other, the grove, the
   glade and the waterfall pool. A leaning trunk to run up and rocks to hop replace the test ramps and blocks.
   Fuller canopy.
+- Stage 6C, first part: every trunk inside the world can be climbed (98 slender, 46 great), buttresses included.
+  Leaves between the camera and the creature thin out.
 - Fixed from 3B: landing on a branch while facing the trunk could slide the creature metres along it.
 
 ## Decisions
@@ -54,6 +57,11 @@ the phone on High. 6B, the canopy and linked routes, is built and checked here, 
   All textures are drawn in code at start-up. There is no real bloom: haze glows towards the sun instead.
 - Trunk shadows for the whole wood are one map worked out at the start, as the sun is still. Only things near
   the creature cast live shadows. Day and night (6C) will need that map redone as the sun moves.
+- Forest trunks are `Stem` limbs (`src/world/stem.ts`), built from the same layout that is drawn and made solid. The
+  climber follows bark that is not round by measuring its slope. Round limbs use the same maths as before.
+- A leap off any trunk can no longer flip over in one frame, by request. The approved recording was made again for
+  this: only the turn of the body in the air differs, never a place, speed or state.
+- `check-trees.mjs` climbs every tree up and down. `0 2` and `1 2` run it as two halves at once.
 - The high routes are data in `src/world/canopy.ts`, with a list of every way across. `check-canopy.mjs` climbs to
   every branch and makes every crossing with ordinary inputs. Climbing code did not need changing for them.
 - Plants and trees are drawn by squares of ground in view, with simpler shapes far off (`scatter.ts`).
@@ -119,27 +127,23 @@ the phone on High. 6B, the canopy and linked routes, is built and checked here, 
 
 ## Known issues
 - 6A was reported smooth on the phone on High, without figures. Heat after 10 minutes is not recorded.
-- 6B has not been measured on the phone. Here High is up to 73 draw calls and about 470k triangles, which leaves
+- 6B was reported smooth on the phone on High, without figures. Here High is up to 73 draw calls and about 470k triangles, which leaves
   little room under the 500k target for 6C. The ground (70k) is the first thing to thin.
-- Only the grove, glade and great climbing trees can be climbed, not the buttressed giants or slender trees.
-  Small roots are not solid. Leaves can cross the camera high up.
+- Rocks, the cliff by the waterfall and the boughs of forest trees can't be climbed. Great trees past the 60 m edge
+  are only to look at. Small roots are not solid.
 - Rare snap of about 33 degrees in one frame climbing at one treetop (11.4 m). It was already live, and
   the random play in the checks only meets it with other seeds. Left alone, as climbing is approved.
 - Reflections do not show the creature or other moving things.
 - There is no breath limit yet, and the creature does not shake itself dry.
 - First download is about 3 MB, mostly Rapier's embedded engine.
 - Frame rate is uncapped. Decide on a cap after the phone test.
-- A leap off a trunk that is steered more than half a turn in the air can flip over in one
-  frame. It was already in 3A, so it is left alone until approved. Jumps off branches are fixed.
 - The tail can still brush up to 5 cm into bark when climbing down onto a branch.
 - A vine can cross close to the camera for a moment as the creature passes it.
 - In a big swing while climbing the vine, the paws can sit up to 6 cm off their grip.
 - Hanging under branches is 3C. Climbing straight up still stops beneath one.
-- Tree crowns have no collision, so the camera can pass through leaves.
 
 ## Next
-1. Approve 6B, then test on the phone: climbing the great trees, crossing between them, the dive into the pool, and
-   that High is still smooth up there. Then 6C.
-2. Approve the Stage 4 changes on the phone, and decide whether to fix the trunk leap flip.
+1. Approve climbing every tree and test it on the phone. Then thin the ground mesh and build the wildlife and particles.
+2. Approve the Stage 4 changes on the phone.
 3. 3C, under branches: hang, move upside down, pull up, drop to a lower branch.
 4. Later: a faster gallop, perhaps 15 to 25 m/s, which needs a bigger world.

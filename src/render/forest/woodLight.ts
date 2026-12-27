@@ -122,9 +122,15 @@ export function woodland(material: MeshStandardMaterial, shared: WoodUniforms, {
     let fragment = shader.fragmentShader
       .replace('#include <common>', `#include <common>
         ${sunlight(kind === 'leaf' ? 1 : 3)}
+        ${kind === 'leaf' && !small ? 'uniform vec3 uBody;' : ''}
         ${covered ? 'varying float vRise; uniform float uMoss;' : ''}`)
       .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
-        woodAt = cameraPosition - (vec4(vViewPosition, 0.0) * viewMatrix).xyz;`)
+        woodAt = cameraPosition - (vec4(vViewPosition, 0.0) * viewMatrix).xyz;
+        ${kind === 'leaf' && !small ? /* glsl */ `
+        // Leaves between the eye and the creature thin out, so it can be followed through a crown.
+        vec3 sight = uBody + vec3(0.0, 0.3, 0.0) - cameraPosition;
+        float off = distance(woodAt, cameraPosition + sight * saturate(dot(woodAt - cameraPosition, sight) / dot(sight, sight)));
+        if (smoothstep(0.25, 1.0, off) < fract(52.98 * fract(dot(gl_FragCoord.xy, vec2(0.0671, 0.00584))))) discard;` : ''}`)
       .replace('#include <lights_fragment_begin>', ShaderChunk.lights_fragment_begin.replace(
         'getDirectionalLightInfo( directionalLight, directLight );',
         'getDirectionalLightInfo( directionalLight, directLight );\n directLight.color *= woodSun(woodAt);'));

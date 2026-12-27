@@ -20,13 +20,15 @@ try {
   const { CharacterMovement } = await load('/src/character/characterMovement.ts');
   const { Limb } = await load('/src/world/limb.ts');
   const { LimbIndex } = await load('/src/world/limbIndex.ts');
+  const { createStems } = await load('/src/world/stem.ts');
   const { createVines } = await load('/src/world/vine.ts');
   const { River } = await load('/src/world/river.ts');
   const { RIVER, LOWER, UPPER, STREAM } = await load('/src/data/river.ts');
   const layout = createLayout();
   const limbs = layout.limbs.map((data) => new Limb(data));
-  const index = new LimbIndex(limbs);
-  const physics = await PhysicsWorld.create(layout, limbs);
+  const stems = createStems(layout);
+  const index = new LimbIndex([...limbs, ...stems.trees, ...stems.giants]);
+  const physics = await PhysicsWorld.create(layout, limbs, stems);
   const vines = createVines(layout.vines, limbs);
   const DT = 1 / 60;
   const still = { x: 0, z: 0, sprint: false, jumpHeld: false, jumpPressed: false, actionPressed: false, crouchPressed: false, stickX: 0, stickY: 0, viewYaw: 0 };

@@ -16,6 +16,7 @@ import { type Interactable, nearestInteractable } from './world/interaction';
 import { createLayout, groundHeight } from './world/layout';
 import { Limb } from './world/limb';
 import { LimbIndex } from './world/limbIndex';
+import { createStems, type Stems } from './world/stem';
 import { River } from './world/river';
 import { createVines, type Vine } from './world/vine';
 import { VineMesh } from './world/vineMesh';
@@ -37,14 +38,14 @@ export class Game {
   private viewHeight = 1;
   private nearby: Interactable | null = null;
 
-  private constructor(physics: PhysicsWorld, limbs: readonly Limb[], vines: readonly Vine[], rig: CreatureRig, private readonly input: PlayerInput, preferences: Preferences) {
+  private constructor(physics: PhysicsWorld, limbs: readonly Limb[], stems: Stems, vines: readonly Vine[], rig: CreatureRig, private readonly input: PlayerInput, preferences: Preferences) {
     this.lighting = addLighting(this.scene);
     const layout = createLayout();
     const ground = addGround(this.scene);
     this.forest = new Forest(this.scene, layout, limbs, ground);
     this.world = addSwing(this.scene, this.forest.wood, this.forest.stone);
     this.setQuality(preferences.quality);
-    const index = new LimbIndex(limbs);
+    const index = new LimbIndex([...limbs, ...stems.trees, ...stems.giants]);
     this.vines = new VineMesh(vines);
     this.scene.add(this.vines.mesh);
     this.movement = new CharacterMovement(physics, new Vector3(0, groundHeight(0, 0) + 0.1, 0), index, vines, this.river);
@@ -60,8 +61,9 @@ export class Game {
   static async create(input: PlayerInput, preferences: Preferences): Promise<Game> {
     const layout = createLayout();
     const limbs = layout.limbs.map((limb) => new Limb(limb));
-    const [physics, rig] = await Promise.all([PhysicsWorld.create(layout, limbs), CreatureRig.load()]);
-    return new Game(physics, limbs, createVines(layout.vines, limbs), rig, input, preferences);
+    const stems = createStems(layout);
+    const [physics, rig] = await Promise.all([PhysicsWorld.create(layout, limbs, stems), CreatureRig.load()]);
+    return new Game(physics, limbs, stems, createVines(layout.vines, limbs), rig, input, preferences);
   }
 
   /** Work that needs the renderer, done once before play. */

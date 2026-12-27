@@ -4,6 +4,7 @@ import { barkRings, createGroundGeometry, createRockGeometry } from '../world/ge
 import { giantBlocks } from '../world/giant';
 import type { Limb } from '../world/limb';
 import { SLIM } from '../world/slim';
+import type { Stems } from '../world/stem';
 import { SWING_FRAME, TRUNK, type WorldLayout } from '../world/layout';
 
 const DOWN = { x: 0, y: -1, z: 0 };
@@ -20,11 +21,13 @@ export class PhysicsWorld {
     private readonly ground: number,
   ) {}
 
-  static async create(layout: WorldLayout, limbs: readonly Limb[] = []): Promise<PhysicsWorld> {
+  /** `stems` are the trunks of the layout's own trees, in the same order, for telling them apart. */
+  static async create(layout: WorldLayout, limbs: readonly Limb[] = [], stems?: Stems): Promise<PhysicsWorld> {
     await RAPIER.init();
     const world = new RAPIER.World({ x: 0, y: 0, z: 0 });
-    const ground = addColliders(world, layout);
-    const limbOf = addLimbs(world, limbs);
+    const limbOf = new Map<number, Limb>();
+    const ground = addColliders(world, layout, stems, limbOf);
+    addLimbs(world, limbs, limbOf);
     // One step builds the query structures. Nothing here ever moves.
     world.step();
     return new PhysicsWorld(world, limbOf, ground);
@@ -91,8 +94,7 @@ function depthInto(nearest: RAPIER.PointColliderProjection | null, centre: Vecto
 }
 
 /** One tapered block per stretch of limb, matching the drawn bark. */
-function addLimbs(world: RAPIER.World, limbs: readonly Limb[]): Map<number, Limb> {
-  const limbOf = new Map<number, Limb>();
+function addLimbs(world: RAPIER.World, limbs: readonly Limb[], limbOf: Map<number, Limb>): void {
   for (const limb of limbs) {
     const rings = barkRings(limb);
     for (let i = 0; i < rings.length - 1; i++) {
@@ -102,11 +104,10 @@ function addLimbs(world: RAPIER.World, limbs: readonly Limb[]): Map<number, Limb
       limbOf.set(world.createCollider(shape).handle, limb);
     }
   }
-  return limbOf;
 }
 
 /** Returns the ground's collider. */
-function addColliders(world: RAPIER.World, layout: WorldLayout): number {
+function addColliders(world: RAPIER.World, layout: WorldLayout, stems: Stems | undefined, limbOf: Map<number, Limb>): number {
   const add = (shape: RAPIER.ColliderDesc | null, x = 0, y = 0, z = 0, turn = new Quaternion()): number => {
     if (!shape) throw new Error('Could not build a collision shape');
     return world.createCollider(shape.setTranslation(x, y, z).setRotation(turn)).handle;
@@ -118,14 +119,17 @@ function addColliders(world: RAPIER.World, layout: WorldLayout): number {
     new Uint32Array(ground.getIndex()?.array ?? []),
   ));
 
-  for (const tree of layout.trees) {
+  const belongs = (handle: number, stem: Limb | undefined): void => {
+    if (stem?.data.climbable) limbOf.set(handle, stem);
+  };
+  for (const [i, tree] of layout.trees.entries()) {
     if (layout.river) {
       // Tapered like the drawn trunk, all the way up.
       const ring = (up: number, radius: number): number[] => Array.from({ length: 10 }, (_, i) => {
         const angle = (i / 10) * Math.PI * 2;
         return [Math.sin(angle) * radius * tree.scale, up * tree.scale, Math.cos(angle) * radius * tree.scale];
       }).flat();
-      add(RAPIER.ColliderDesc.convexHull(new Float32Array([...ring(-0.2, SLIM.radius), ...ring(SLIM.height, SLIM.radius * 0.2)])), tree.x, tree.y, tree.z);
+      belongs(add(RAPIER.ColliderDesc.convexHull(new Float32Array([...ring(-0.2, SLIM.radius), ...ring(SLIM.height, SLIM.radius * 0.2)])), tree.x, tree.y, tree.z), stems?.trees[i]);
       continue;
     }
     // A plain cylinder at the trunk's lower girth: simple and predictable.
@@ -134,9 +138,9 @@ function addColliders(world: RAPIER.World, layout: WorldLayout): number {
     add(RAPIER.ColliderDesc.cylinder(half, radius), tree.x, tree.y + half - 0.1, tree.z);
   }
 
-  for (const giant of layout.giants) {
+  for (const [i, giant] of layout.giants.entries()) {
     const turn = new Quaternion().setFromEuler(new Euler(0, giant.yaw, 0));
-    for (const block of giantBlocks(giant.radius, giant.tall)) add(RAPIER.ColliderDesc.convexHull(block), giant.x, giant.y, giant.z, turn);
+    for (const block of giantBlocks(giant.radius, giant.tall)) belongs(add(RAPIER.ColliderDesc.convexHull(block), giant.x, giant.y, giant.z, turn), stems?.giants[i]);
   }
 
   const rockPoints = createRockGeometry().getAttribute('position').array;

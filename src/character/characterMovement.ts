@@ -533,10 +533,10 @@ export class CharacterMovement {
       this.righting = Math.min(this.righting + dt / this.rightingTime, 1);
       this.upright.copy(this.attitude);
       const done = MathUtils.smoothstep(this.righting, 0, 1);
-      if (this.offBranch && this.rightingTo.dot(this.upright) < 0) negate(this.upright);
+      if (this.rightingTo.dot(this.upright) < 0) negate(this.upright);
       this.rightingTo.copy(this.upright);
       const along = this.leftAttitude.dot(this.upright);
-      if (along >= 0 || !this.offBranch) this.attitude.slerpQuaternions(this.leftAttitude, this.upright, done);
+      if (along >= 0) this.attitude.slerpQuaternions(this.leftAttitude, this.upright, done);
       else slerpLongWay(this.attitude, this.leftAttitude, this.upright, along, done);
     }
     this.placeRoot();

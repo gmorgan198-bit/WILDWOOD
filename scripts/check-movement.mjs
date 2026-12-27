@@ -22,12 +22,14 @@ try {
   const { movementConfig: config } = await load('/src/data/movement.ts');
   const { Limb } = await load('/src/world/limb.ts');
   const { LimbIndex } = await load('/src/world/limbIndex.ts');
+  const { createStems } = await load('/src/world/stem.ts');
   const { climbingConfig } = await load('/src/data/climbing.ts');
   // The land as it was when the approved play was recorded. check-water.mjs plays in the full world.
   const layout = createLayout(false);
   const limbs = layout.limbs.map((data) => new Limb(data));
-  const index = new LimbIndex(limbs);
-  const physics = await PhysicsWorld.create(layout, limbs);
+  const stems = createStems(layout);
+  const index = new LimbIndex([...limbs, ...stems.trees, ...stems.giants]);
+  const physics = await PhysicsWorld.create(layout, limbs, stems);
   const DT = 1 / 60;
   const still = { x: 0, z: 0, sprint: false, jumpHeld: false, jumpPressed: false, actionPressed: false, stickX: 0, stickY: 0, viewYaw: 0 };
   const spawn = (x = 0, z = 0, y = 3) => new CharacterMovement(physics, new Vector3(x, y, z), index);
@@ -490,7 +492,7 @@ try {
   { // Eight minutes of frantic play up in the branches.
     let seed = 23;
     const random = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-    let c = pulledUp(junctions[0], 1.2), intent = still, press = {}, step = 0, turn = 0, inside = 9, bad = 0, aloft = 0, flips = 0;
+    let c = pulledUp(junctions[0], 1.2), intent = still, press = {}, step = 0, turn = 0, inside = 9, bad = 0, aloft = 0;
     const last = c.root.clone(), turned = c.attitude.clone(), seen = new Set();
     for (let i = 0; i < 480 * 60; i++) {
       if (c.grounded && i % 60 === 0) { c = pulledUp(junctions[Math.floor(random() * junctions.length)], random() < 0.5 ? 1.2 : -1.2); last.copy(c.root); turned.copy(c.attitude); }
@@ -502,9 +504,8 @@ try {
       }
       c.step({ ...intent, ...press }, DT);
       step = Math.max(step, c.root.distanceTo(last)); last.copy(c.root);
-      // A leap off a trunk, turned more than half round in the air, flips over. Approved in 3A, so counted here, not failed.
       const swung = c.attitude.angleTo(turned);
-      if (swung > 0.35 && !c.onTree && !c.offBranch) flips++; else turn = Math.max(turn, swung);
+      turn = Math.max(turn, swung);
       turned.copy(c.attitude);
       seen.add(c.state);
       if (c.branch.active) aloft++;
@@ -513,7 +514,7 @@ try {
       if (!Number.isFinite(c.position.x + c.attitude.w) || c.position.y < -3) bad++;
     }
     check('random branch play: never inside a limb', bad === 0 && inside > 0.05, `middle never nearer than ${inside.toFixed(2)} m, ${((aloft / 28800) * 100).toFixed(0)}% of the time on a branch`);
-    check('random branch play: no snapping', step < 0.42 && turn < 0.35, `largest step ${step.toFixed(3)} m, turn ${((turn * 180) / Math.PI).toFixed(1)} degrees, leaps off a trunk that flipped as in 3A: ${flips}`);
+    check('random branch play: no snapping', step < 0.42 && turn < 0.35, `largest step ${step.toFixed(3)} m, turn ${((turn * 180) / Math.PI).toFixed(1)} degrees`);
     check('random branch play: every state seen', ['pullUp', 'perch', 'balance', 'walk', 'lurk', 'crawl', 'turn', 'land', 'crouch', 'dismount'].every((x) => seen.has(x)), `${seen.size} states`);
   }
   { // Three minutes of frantic climbing: never through the bark, never lost.
