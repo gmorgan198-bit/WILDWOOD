@@ -1,6 +1,5 @@
 import type { WebGLRenderer } from 'three';
 import type { CharacterView } from '../character/character';
-import { budget } from '../data/settings';
 import { version } from '../ui/updateNotice';
 
 const REFRESH_MS = 250;
@@ -38,8 +37,8 @@ export class DebugOverlay {
       `fps        ${(1000 / averageMs).toFixed(0)}`,
       `frame      ${averageMs.toFixed(1)} ms (worst ${this.worstMs.toFixed(1)})`,
       `cpu        ${(this.cpuTotalMs / this.frames).toFixed(1)} ms`,
-      `draw calls ${calls}${calls > budget.drawCalls ? ' OVER' : ''}`,
-      `triangles  ${triangles.toLocaleString('en-GB')}${triangles > budget.triangles ? ' OVER' : ''}`,
+      `draw calls ${calls}`,
+      `triangles  ${triangles.toLocaleString('en-GB')}`,
       `render     ${width}x${height} @${this.renderer.getPixelRatio()}`,
       `velocity   ${speed.toFixed(1)} m/s, up ${verticalSpeed.toFixed(1)}`,
       `grounded   ${grounded ? `yes, slope ${slope}°` : 'no'}`,

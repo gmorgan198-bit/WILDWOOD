@@ -22,11 +22,13 @@ Semi-realistic environment and fantasy protagonist. Natural materials,
 organic terrain, soft atmosphere, natural grading, expressive animation.
 No cartoon look, oversaturation or heavy bloom.
 
-PERFORMANCE BUDGET (starting targets, revise from measurements)
-60 fps sustained, including after 10 minutes of play.
-Under 150 draw calls and 500k visible triangles.
-Capped pixel ratio, instanced foliage, LODs, KTX2 textures, compressed
-meshes, adjustable quality settings.
+PERFORMANCE
+Looks come first. No fixed limit on draw calls or triangles.
+Go all out on the top Detail setting (Ultra). It should still feel smooth on
+the phone, including after 10 minutes of play: turn things down only when the
+phone shows a problem.
+Keep the lighter Detail settings working as a fallback. Keep using capped
+pixel ratio, instanced foliage and LODs, so the power goes on what is seen.
 
 ARCHITECTURE
 Modular and data-driven. Rendering, physics and input kept separate.

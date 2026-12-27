@@ -4,11 +4,12 @@ import { CreatureRig } from './character/animation/creatureRig';
 import { CharacterInterpolator } from './character/character';
 import { CharacterMovement } from './character/characterMovement';
 import type { Preferences } from './core/preferences';
-import type { Quality } from './data/forest';
+import { type Quality, qualityLevels } from './data/forest';
 import { movementConfig } from './data/movement';
 import { chooseControls } from './input/controls';
 import type { PlayerInput } from './input/playerInput';
 import { PhysicsWorld } from './physics/physicsWorld';
+import { Finish } from './render/finish';
 import { FollowCamera } from './render/followCamera';
 import { addLighting, type Lighting } from './render/lighting';
 import { Forest } from './render/forest/forest';
@@ -40,6 +41,9 @@ export class Game {
   private readonly forest: Forest;
   private readonly wildlife: Wildlife;
   private readonly herds: Herds;
+  private finish: Finish | null = null;
+  private finishing = false;
+  private under = false;
   private viewHeight = 1;
   private nearby: Interactable | null = null;
 
@@ -76,10 +80,14 @@ export class Game {
   /** Work that needs the renderer, done once before play. */
   prepare(renderer: WebGLRenderer): void {
     this.water.capture(renderer, this.animator.node, (eye) => this.forest.surround(eye));
+    this.finish = new Finish(renderer, this.forest.shared);
   }
 
   setQuality(quality: Quality): void {
     this.forest.setQuality(quality);
+    this.lighting.setShadows(...qualityLevels[quality].shadows);
+    this.finishing = qualityLevels[quality].finish;
+    if (!this.finishing) this.finish?.release();
   }
 
   /** @param height of the picture in pixels. */
@@ -87,6 +95,13 @@ export class Game {
     this.viewHeight = height;
     this.camera.resize(aspect);
     this.forest.resize(height);
+    if (this.finishing) this.finish?.resize();
+  }
+
+  /** Draws the frame that `present` made ready. */
+  draw(renderer: WebGLRenderer): void {
+    if (this.finishing && this.finish) this.finish.render(this.scene, this.camera.camera, this.under);
+    else renderer.render(this.scene, this.camera.camera);
   }
 
   step(seconds: number): void {
@@ -105,7 +120,7 @@ export class Game {
     this.vines.update(alpha);
     this.animator.update(view, seconds);
     this.camera.update(this.input.readLook(), view, seconds);
-    const under = this.water.update(view, this.camera.camera, alpha, seconds, this.viewHeight);
+    const under = this.under = this.water.update(view, this.camera.camera, alpha, seconds, this.viewHeight);
     this.forest.update(this.camera.camera, view.position, seconds, under);
     this.wildlife.update(view.position, view.yaw, view.speed / movementConfig.speed.sprint, seconds);
     this.herds.update();

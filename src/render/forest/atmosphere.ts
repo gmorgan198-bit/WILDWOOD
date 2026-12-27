@@ -154,6 +154,7 @@ export function createShafts(wood: WoodUniforms): Mesh {
       }`,
     fragmentShader: /* glsl */ `
       uniform sampler2D uShade;
+      uniform float uAdded;
       varying vec2 vPart;
       varying float vBright;
       varying vec3 vBeamAt;
@@ -167,7 +168,7 @@ export function createShafts(wood: WoodUniforms): Mesh {
         float soft = 1.0 - vPart.x * vPart.x;
         float streak = 0.75 + 0.25 * sin(vPart.x * 9.0 + vBright * 90.0);
         float ends = smoothstep(0.0, 0.25, vPart.y) * (1.0 - smoothstep(0.55, 1.0, vPart.y));
-        gl_FragColor = vec4(${vec3(config.shafts.colour)} * vBright * soft * soft * streak * ends * clear * clear, 1.0);
+        gl_FragColor = vec4(${vec3(config.shafts.colour)} * uAdded * vBright * soft * soft * streak * ends * clear * clear, 1.0);
         #include <colorspace_fragment>
       }`,
   });

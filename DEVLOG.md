@@ -11,8 +11,8 @@ Stage 6 (forest) is in three parts. 6A, the look and the forest floor, is live (
 the phone on High. 6B, the canopy and linked routes, is live (27 Dec 14:28) and also runs
 smoothly there on High. 6C has begun: climbing every tree, and the fix for the flip in a trunk leap, are live
 (27 Dec 18:00). Wildlife is live (27 Dec 18:19) and runs smoothly on the phone, no issues reported. Falling leaves,
-pollen, dust and fireflies are merged (27 Dec, PR 16). Richer colours, from a reference photo, are built and checked here,
-not merged. Day and night come next.
+pollen, dust and fireflies (18:39) and richer colours from a reference photo (18:51) are live. The Ultra setting is built
+and checked here, not merged. Day and night come next.
 
 ## Done
 - M1 foundation: Vite, strict TypeScript, three.js, GitHub Pages deploy.
@@ -59,9 +59,16 @@ not merged. Day and night come next.
 - Stage 6C, air: falling leaves that swing down, lie a while and go, pollen and dust that show only in sunlight, and
   faint fireflies in the shade.
 
+- Ultra, a fourth Detail setting: soft shade where things meet, golden light in the air, a gentle glow, sharper and wider
+  shadows that plants cast too, about twice the ferns, grass, and shaggy moss on the great trunks.
 - Richer colours by request: bluer sky and haze, golden sun, beams and moss edges, greener plants, redder bark and earth.
 
 ## Decisions
+- By request there is no longer a limit on draw calls or triangles. Looks come first, on Ultra; the other settings stay light.
+- Ultra finishes the whole picture after drawing it (`src/render/finish.ts`, numbers in `src/data/finish.ts`). This reverses
+  the earlier choice of no post-processing, by request, and only for Ultra. The others draw straight to the screen as before.
+- Light in the air is worked out along each line of sight from the same trunk shadows and leaf gaps that light the ground.
+  The older sunbeams stay on top of it, as they give the crisp edges. Both are off under water, which has its own light.
 - Colour is set at its source (sun, haze, sky, moss, bark and leaf pictures), with a light final grade in
   `forestConfig.grade` that lifts dull colours more than bright ones, so nothing turns garish.
 - What drifts in the air is `src/render/forest/drift.ts`, numbers in `src/data/drift.ts`. Each one's place follows from
@@ -140,15 +147,15 @@ not merged. Day and night come next.
 - Membranes are computed from the skeleton, not skinned (see the design doc).
 - Sprint is a toggle that ends when the stick is released.
 - Blender is a build tool only. It is not needed to run the game.
-- No service worker until late. Pixel ratio capped by the Detail setting: 1, 1.5 or 2. No post-processing.
+- No service worker until late. Pixel ratio capped by the Detail setting: 1, 1.5, 2 or 2.5.
 - The repository is public: only commit assets whose licence allows
   redistribution, and log them in `ASSETS.md`.
 
 ## Known issues
 - 6A was reported smooth on the phone on High, without figures. Heat after 10 minutes is not recorded.
 - 6B was reported smooth on the phone on High, without figures. With wildlife, High here is up to 91 draw calls and about
-  485k triangles. The 500k target was a careful first guess and the phone has room to spare: raise it once there are
-  figures from the phone's own overlay.
+  485k triangles. Ultra is up to about 115 and 1.06 million, and has not been tried on the phone. What it adds most is work for
+  each dot of the screen, which only the phone can judge.
 - Rocks, the cliff by the waterfall and the boughs of forest trees can't be climbed. Great trees past the 60 m edge
   are only to look at. Small roots are not solid.
 - Rare snap of about 33 degrees in one frame climbing at one treetop (11.4 m). It was already live, and
@@ -163,8 +170,7 @@ not merged. Day and night come next.
 - Hanging under branches is 3C. Climbing straight up still stops beneath one.
 
 ## Next
-1. Approve the colours. Test the leaves and pollen on the phone. Read fps and frame time off the phone after 10 minutes, then
-   agree a new triangle budget. Then day and night. Climbing rocks and the waterfall cliff is offered as its own step.
+1. Try Ultra on the phone, with fps and heat after 10 minutes. Then day and night. Climbing rocks and the waterfall cliff is offered as its own step.
 2. Approve the Stage 4 changes on the phone.
 3. 3C, under branches: hang, move upside down, pull up, drop to a lower branch.
 4. Later: a faster gallop, perhaps 15 to 25 m/s, which needs a bigger world.

@@ -1,5 +1,5 @@
 import {
-  DataTexture, type IUniform, LinearFilter, LinearMipmapLinearFilter, MathUtils, type MeshStandardMaterial, RedFormat,
+  DataTexture, DoubleSide, type IUniform, LinearFilter, LinearMipmapLinearFilter, MathUtils, MeshDepthMaterial, type MeshStandardMaterial, RedFormat,
   RepeatWrapping, RGBAFormat, ShaderChunk, Texture, Vector3,
 } from 'three';
 import { forestConfig as config, SUN } from '../../data/forest';
@@ -20,6 +20,9 @@ export interface WoodUniforms {
   uWind: { value: number };
   /** The creature, which plants lean away from. */
   uBody: { value: Vector3 };
+  uEye: { value: Vector3 };
+  /** How much stronger light in the air must be when it is added before the final grade. */
+  uAdded: { value: number };
   /** How far off small plants are drawn. */
   uReach: { value: number };
 }
@@ -29,13 +32,16 @@ export interface WoodOptions {
   kind?: Kind;
   /** Plants that shrink away in the distance and lean from the creature. */
   small?: boolean;
+  /** Too thick for light to come through, as moss is. */
+  thick?: boolean;
   /** How much moss grows on it. */
   moss?: number;
 }
 
 const real = (n: number): string => n.toFixed(4);
 const vec3 = (v: readonly number[]): string => `vec3(${v.map(real).join(', ')})`;
-const slant = `vec2(${real(SUN.x / SUN.y)}, ${real(SUN.z / SUN.y)})`;
+/** How far a shadow falls for each metre up. */
+export const slant = `vec2(${real(SUN.x / SUN.y)}, ${real(SUN.z / SUN.y)})`;
 
 /** Shader code for the sun at a place. More taps make softer edges. */
 export const sunlight = (taps: number): string => /* glsl */ `
@@ -56,6 +62,40 @@ export const sunlight = (taps: number): string => /* glsl */ `
     float through = mix(0.08, 1.0, smoothstep(0.41, 0.55, gaps));
     return lit * mix(through, 1.0, smoothstep(14.0, 28.0, at.y));
   }`;
+
+/** Where wind, and the creature, bend a plant to. Written once, so its shadow bends with it. */
+const bent = (small: boolean, eye: string): string => /* glsl */ `
+        vec3 rootAt = instanceMatrix[3].xyz;
+        ${small ? `transformed *= (1.0 - smoothstep(0.72, 1.0, distance(rootAt, ${eye}) / uReach)) * smoothstep(0.35, 1.1, distance(rootAt.xz, ${eye}.xz));` : ''}
+        vec4 leafAt = instanceMatrix * vec4(transformed, 1.0);
+        // Gusts cross the wood as slow waves. Small parts flutter within them.
+        float gust = 0.55 + 0.45 * sin(uWind * 0.6 - dot(rootAt.xz, vec2(0.11, 0.08)));
+        float beat = uWind * 1.7 + dot(rootAt.xz, vec2(1.3, 0.9));
+        vec3 blown = vec3(sin(beat) + 0.5, 0.25 * sin(beat * 1.7), cos(beat * 0.83)) * gust;
+        blown += 0.35 * sin(uWind * 5.3 + leafAt.xyz * 3.1) * gust;
+        leafAt.xyz += blown * flex * ${real(config.wind.sway)};
+        ${small ? `
+        vec2 apart = leafAt.xz - uBody.xz;
+        float near = 1.0 - smoothstep(0.1, 0.65, length(apart));
+        near *= 1.0 - smoothstep(0.4, 1.0, abs(rootAt.y - uBody.y));
+        float lift = max(leafAt.y - rootAt.y, 0.0);
+        leafAt.xz += normalize(apart + 0.001) * near * lift * 0.75;
+        leafAt.y -= near * lift * 0.6;` : ''}
+        vec4 mvPosition = modelViewMatrix * leafAt;`;
+
+/** Shadow of a plant, cast from its leaf shapes as they blow. */
+export function plantShadow(material: MeshStandardMaterial, shared: WoodUniforms): MeshDepthMaterial {
+  const shadow = new MeshDepthMaterial({ map: material.map, alphaTest: 0.5, side: DoubleSide });
+  shadow.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, shared);
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute float flex; uniform float uWind, uReach; uniform vec3 uBody, uEye;')
+      .replace('#include <project_vertex>', `${bent(true, 'uEye')}
+        gl_Position = projectionMatrix * mvPosition;`);
+  };
+  shadow.customProgramCacheKey = () => 'wood shadow';
+  return shadow;
+}
 
 const COVER: Record<Kind, string> = {
   plain: '',
@@ -83,7 +123,7 @@ const COVER: Record<Kind, string> = {
  * Teaches an ordinary material about the wood: sun through gaps in the leaves, the long shadows of
  * the trunks, moss, light through leaves, and wind.
  */
-export function woodland(material: MeshStandardMaterial, shared: WoodUniforms, { kind = 'plain', small = false, moss = 0.5 }: WoodOptions = {}): void {
+export function woodland(material: MeshStandardMaterial, shared: WoodUniforms, { kind = 'plain', small = false, thick = false, moss = 0.5 }: WoodOptions = {}): void {
   const before = material.onBeforeCompile;
   const key = material.customProgramCacheKey();
   const mossAmount = { value: moss };
@@ -97,23 +137,7 @@ export function woodland(material: MeshStandardMaterial, shared: WoodUniforms, {
         ${kind === 'leaf' ? 'attribute float flex; uniform float uWind, uReach; uniform vec3 uBody;' : ''}`)
       .replace('#include <project_vertex>', kind !== 'leaf' ? `#include <project_vertex>
         ${covered ? 'vRise = transformed.y;' : ''}` : /* glsl */ `
-        vec3 rootAt = instanceMatrix[3].xyz;
-        ${small ? 'transformed *= (1.0 - smoothstep(0.72, 1.0, distance(rootAt, cameraPosition) / uReach)) * smoothstep(0.35, 1.1, distance(rootAt.xz, cameraPosition.xz));' : ''}
-        vec4 leafAt = instanceMatrix * vec4(transformed, 1.0);
-        // Gusts cross the wood as slow waves. Small parts flutter within them.
-        float gust = 0.55 + 0.45 * sin(uWind * 0.6 - dot(rootAt.xz, vec2(0.11, 0.08)));
-        float beat = uWind * 1.7 + dot(rootAt.xz, vec2(1.3, 0.9));
-        vec3 blown = vec3(sin(beat) + 0.5, 0.25 * sin(beat * 1.7), cos(beat * 0.83)) * gust;
-        blown += 0.35 * sin(uWind * 5.3 + leafAt.xyz * 3.1) * gust;
-        leafAt.xyz += blown * flex * ${real(config.wind.sway)};
-        ${small ? `
-        vec2 apart = leafAt.xz - uBody.xz;
-        float near = 1.0 - smoothstep(0.1, 0.65, length(apart));
-        near *= 1.0 - smoothstep(0.4, 1.0, abs(rootAt.y - uBody.y));
-        float lift = max(leafAt.y - rootAt.y, 0.0);
-        leafAt.xz += normalize(apart + 0.001) * near * lift * 0.75;
-        leafAt.y -= near * lift * 0.6;` : ''}
-        vec4 mvPosition = modelViewMatrix * leafAt;
+${bent(small, 'cameraPosition')}
         gl_Position = projectionMatrix * mvPosition;`);
     if (kind === 'leaf') shader.vertexShader = shader.vertexShader.replace('#include <worldpos_vertex>', `
         #if defined(USE_SHADOWMAP) || defined(USE_TRANSMISSION)
@@ -137,6 +161,8 @@ export function woodland(material: MeshStandardMaterial, shared: WoodUniforms, {
         'getDirectionalLightInfo( directionalLight, directLight );\n directLight.color *= woodSun(woodAt);'));
     if (covered) {
       fragment = fragment.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        // In a sharp crease the bumps have no direction, and what is not a number would shine white.
+        if (!(dot(normal, normal) > 0.5)) normal = nonPerturbedNormal;
         ${COVER[kind]}
         diffuseColor.rgb = mix(diffuseColor.rgb, mix(${vec3(config.moss.dark)}, ${vec3(config.moss.bright)}, fine * fine * 1.3), mossy);
         roughnessFactor = mix(roughnessFactor, 1.0, mossy);
@@ -194,11 +220,11 @@ export function woodland(material: MeshStandardMaterial, shared: WoodUniforms, {
         // Light comes through leaves, most of all when looking towards the sun.
         float facing = saturate(0.35 - 0.65 * dot(geometryNormal, directLight.direction));
         float behind = pow(saturate(-dot(geometryViewDir, directLight.direction)), 3.0);
-        reflectedLight.directDiffuse += directLight.color * diffuseColor.rgb * vec3(0.86, 1.18, 0.26) * (facing * 0.3 + behind * ${small ? '0.27' : '0.25'});`);
+        reflectedLight.directDiffuse += directLight.color * diffuseColor.rgb * vec3(0.86, 1.18, 0.26) * ${thick ? 'pow(1.0 - saturate(dot(geometryNormal, geometryViewDir)), 3.0) * behind * 0.5' : `(facing * 0.3 + behind * ${small ? '0.27' : '0.25'})`};`);
     }
     shader.fragmentShader = fragment;
   };
-  material.customProgramCacheKey = () => `wood ${kind} ${small} ${key}`;
+  material.customProgramCacheKey = () => `wood ${kind} ${small} ${thick} ${key}`;
   material.needsUpdate = true;
 }
 

@@ -41,9 +41,3 @@ export const cameraSettings = {
   followDelay: 1.1,
   followRate: 1.5,
 } as const;
-
-/** Budget from CLAUDE.md. The overlay flags anything over it. */
-export const budget = {
-  drawCalls: 150,
-  triangles: 500_000,
-} as const;

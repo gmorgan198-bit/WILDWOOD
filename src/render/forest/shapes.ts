@@ -185,6 +185,59 @@ export function fern(fronds: number, bends: number): BufferGeometry {
   return made.done(true);
 }
 
+/** A tuft of grass: tapering blades that arch over. Coloured from one green spot of the leaf picture. */
+export function grass(blades: number): BufferGeometry {
+  const made = new Builder();
+  const random = seededRandom(15);
+  const [at, along, normal] = [new Vector3(), new Vector3(), new Vector3()];
+  // On the main stem of the fern, where the picture is solid.
+  const [u, v] = [LEAF.frond[0] + LEAF.frond[2] / 2, 0.5];
+  for (let i = 0; i < blades; i++) {
+    const [yaw, lean, far] = [random() * Math.PI * 2, lerp(0.15, 0.95, random()), Math.sqrt(random()) * 0.13];
+    const [long, wide, turn] = [lerp(0.16, 0.34, random()), lerp(0.005, 0.0095, random()), yaw + (random() - 0.5)];
+    const [ox, oz] = [Math.sin(i * 2.4) * far, Math.cos(i * 2.4) * far];
+    let before = -1;
+    for (let row = 0; row <= 3; row++) {
+      const t = row / 3;
+      const pitch = Math.PI / 2 - lean * (0.35 + t);
+      along.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
+      if (!row) at.set(ox, -0.02, oz);
+      else at.addScaledVector(along, long / 3);
+      normal.set(Math.sin(yaw), 0.9, Math.cos(yaw)).normalize();
+      const [sx, sz, half] = [Math.cos(turn), -Math.sin(turn), wide * (1 - t * t)];
+      const [shade, flex] = [lerp(0.35, 1.5, t), 0.05 * t * t];
+      if (row === 3) {
+        const tip = made.point(at, normal, u, v, shade, flex);
+        made.triangle(before, before + 1, tip);
+        break;
+      }
+      const first = made.point(at.clone().add(new Vector3(-sx * half, 0, -sz * half)), normal, u, v, shade, flex);
+      made.point(at.clone().add(new Vector3(sx * half, 0, sz * half)), normal, u, v, shade, flex);
+      if (before >= 0) made.strip(before, first, 1);
+      before = first;
+    }
+  }
+  return made.done(true);
+}
+
+/** Shaggy moss on upright bark, hanging from its top edge. Out from the bark is +z. */
+export function mossTuft(): BufferGeometry {
+  const made = new Builder();
+  const random = seededRandom(27);
+  for (let i = 0; i < 4; i++) {
+    addCard(made, {
+      part: 'hanging', from: 'top', root: new Vector3((random() - 0.5) * 0.7, 0.35 - i * 0.2, 0.03), yaw: (random() - 0.5) * 0.7, pitch: -0.95, droop: 0.55,
+      long: lerp(0.4, 0.6, random()), wide: lerp(0.55, 0.85, random()), bends: 2, shade: [1.6, 0.9], flex: 0.012,
+    });
+  }
+  const geometry = made.done(true);
+  // Lit as the bark it lies on is.
+  const normal = geometry.getAttribute('normal');
+  for (let i = 0; i < normal.count; i++) normal.setXYZ(i, (random() - 0.5) * 0.5, 0.35, 0.93);
+  geometry.normalizeNormals();
+  return geometry;
+}
+
 /** Broad-leaved understorey: three crossed stems. */
 export function shrub(): BufferGeometry {
   const made = new Builder();
