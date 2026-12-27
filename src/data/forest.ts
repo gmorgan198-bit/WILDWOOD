@@ -23,7 +23,7 @@ export const forestConfig = {
     [[-8, 3.4], [-16, -4], [-22, -14], [-30, -17]],
   ],
   trailWidth: 0.9,
-  plants: { ferns: 10500, shrubs: 1000, sorrel: 9500 },
+  plants: { ferns: 10500, shrubs: 1000, sorrel: 9500, moreFerns: 9000, grass: 30000 },
   haze: { colour: 0x4d7688, density: 0.0195, glow: [1, 0.76, 0.4], glowStrength: 0.62 },
   sky: { zenith: [0.13, 0.4, 0.88], trees: [0.035, 0.07, 0.045] },
   light: { sun: 0xffd694, strength: 7, sky: 0xaecbd6, earth: 0x6b552a, fill: 2.35 },
@@ -34,7 +34,7 @@ export const forestConfig = {
   grade: { colour: 1.06, muted: 0.16, contrast: 0.1, shade: [0.96, 1, 0.99], glow: [1.06, 1, 0.9] },
 } as const;
 
-export type Quality = 'low' | 'medium' | 'high';
+export type Quality = 'low' | 'medium' | 'high' | 'ultra';
 
 /** Everything the quality setting changes. */
 export const qualityLevels: Record<Quality, {
@@ -45,8 +45,13 @@ export const qualityLevels: Record<Quality, {
   shafts: boolean;
   /** Share of the falling leaves, pollen and dust. */
   drift: number;
+  /** Soft shade, light in the air and glow, worked out on the finished picture. */
+  finish: boolean;
+  /** Dots across the shadow picture, and half the width in metres that it covers. */
+  shadows: readonly [number, number];
 }> = {
-  low: { pixelRatio: 1, plants: 0.5, plantReach: 18, detail: 0.65, shafts: false, drift: 0.35 },
-  medium: { pixelRatio: 1.5, plants: 0.8, plantReach: 26, detail: 1, shafts: true, drift: 0.7 },
-  high: { pixelRatio: 2, plants: 1, plantReach: 36, detail: 1.35, shafts: true, drift: 1 },
+  low: { pixelRatio: 1, plants: 0.5, plantReach: 18, detail: 0.65, shafts: false, drift: 0.35, finish: false, shadows: [2048, 7] },
+  medium: { pixelRatio: 1.5, plants: 0.8, plantReach: 26, detail: 1, shafts: true, drift: 0.7, finish: false, shadows: [2048, 7] },
+  high: { pixelRatio: 2, plants: 1, plantReach: 36, detail: 1.35, shafts: true, drift: 1, finish: false, shadows: [2048, 7] },
+  ultra: { pixelRatio: 2.5, plants: 1, plantReach: 54, detail: 2, shafts: true, drift: 1, finish: true, shadows: [4096, 12] },
 };

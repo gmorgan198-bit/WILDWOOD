@@ -56,7 +56,10 @@ export class Scatter {
       return away >= near && away < far && (!frustum || frustum.intersectsSphere(sphere));
     });
     const now = `${share}|${seen.map(({ first }) => first).join()}`;
-    if (now === this.shown) return;
+    if (now === this.shown) {
+      this.mesh.visible = this.mesh.count > 0;
+      return;
+    }
     this.shown = now;
     const matrix = this.mesh.instanceMatrix;
     const colour = this.mesh.instanceColor;

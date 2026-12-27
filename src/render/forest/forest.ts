@@ -16,9 +16,10 @@ import { Drift } from './drift';
 import { createBarkPictures, createLeafPicture, createLitterPicture } from './pictures';
 import { type Planted, Scatter } from './scatter';
 import * as shapes from './shapes';
-import { createFloorMap, createNoise, createShadeMap, isWoodland, type Kind, woodland, type WoodOptions, type WoodUniforms } from './woodLight';
+import { createFloorMap, createNoise, createShadeMap, isWoodland, type Kind, plantShadow, woodland, type WoodOptions, type WoodUniforms } from './woodLight';
 
-interface Layer { scatter: Scatter; near: number; far: number; thin?: boolean }
+/** `rich` layers are only drawn on the setting with everything. */
+interface Layer { scatter: Scatter; near: number; far: number; thin?: boolean; rich?: boolean }
 
 const { lerp } = MathUtils;
 const UP = new Vector3(0, 1, 0);
@@ -29,7 +30,7 @@ export class Forest {
   readonly wood: MeshStandardMaterial;
   readonly ground: MeshStandardMaterial;
   private readonly node = new Group();
-  private readonly shared: WoodUniforms;
+  readonly shared: WoodUniforms;
   private readonly layers: Layer[] = [];
   private readonly shafts: Mesh;
   private readonly drift: Drift;
@@ -42,7 +43,7 @@ export class Forest {
   constructor(scene: Scene, private readonly layout: WorldLayout, limbs: readonly Limb[]) {
     this.shared = {
       uShade: { value: createShadeMap(layout) }, uFloor: { value: createFloorMap(layout) }, uNoise: { value: createNoise() },
-      uWind: { value: 0 }, uBody: { value: new Vector3() }, uReach: { value: 30 },
+      uWind: { value: 0 }, uBody: { value: new Vector3() }, uReach: { value: 30 }, uEye: { value: new Vector3() }, uAdded: { value: 1 },
     };
     this.stone = this.teach(new MeshStandardMaterial({ color: 0x77776f, roughness: 0.92 }), { kind: 'stone', moss: 0.5 });
     this.wood = this.barkOf(0xb9a892, 0.5);
@@ -54,6 +55,7 @@ export class Forest {
     this.addClimbing(limbs);
     this.addStill();
     this.addUndergrowth();
+    this.addMoss();
     this.node.add(createSky(this.shared), this.shafts, this.drift.node);
     scene.add(this.node);
   }
@@ -67,10 +69,10 @@ export class Forest {
     return this.teach(new MeshStandardMaterial({ map: this.bark.colour, bumpMap: this.bark.height, bumpScale: 5, roughness: 0.95, color: colour }), { kind: 'bark', moss });
   }
 
-  private leaf(small: boolean): MeshStandardMaterial {
+  private leaf(small: boolean, thick = false): MeshStandardMaterial {
     return this.teach(new MeshStandardMaterial({
       map: this.leaves, alphaTest: 0.42, alphaToCoverage: true, side: DoubleSide, vertexColors: true, roughness: 0.75, envMapIntensity: 0,
-    }), { kind: 'leaf', small });
+    }), { kind: 'leaf', small, thick });
   }
 
   /** Sun and shade for things made elsewhere. Call once everything is in the scene. */
@@ -83,9 +85,9 @@ export class Forest {
     });
   }
 
-  private layer(scatter: Scatter, near: number, far: number, thin = false): void {
+  private layer(scatter: Scatter, near: number, far: number, thin = false, rich = false): void {
     scatter.mesh.receiveShadow = true;
-    this.layers.push({ scatter, near, far, thin });
+    this.layers.push({ scatter, near, far, thin, rich });
     this.node.add(scatter.mesh);
   }
 
@@ -197,7 +199,7 @@ export class Forest {
       ...logs.flatMap(({ position: [x, , z], length, radius, yaw }) => [-0.4, -0.2, 0, 0.2, 0.4].map((k) => ({ x: x + Math.cos(yaw) * length * k, z: z - Math.sin(yaw) * length * k, r: radius + 0.25 }))),
     ];
     /** Tries places, more likely where growth is thick, and in drifts of the same plant. */
-    const sow = (count: number, thickest: number, salt: number, size: [number, number], light: [number, number]): Planted[] => {
+    const sow = (count: number, thickest: number, salt: number, size: [number, number], light: [number, number], least = 0.45): Planted[] => {
       const found: Planted[] = [];
       for (let tries = 0; tries < count * 12 && found.length < count; tries++) {
         // Many crowd round the feet of the great trees.
@@ -207,7 +209,7 @@ export class Forest {
         if (Math.hypot(x, z) > 72) continue;
         const growth = undergrowth(x, z);
         const drift = MathUtils.smoothstep(patches(x + salt, z - salt * 0.7), -0.7, 0.5);
-        if (growth < 0.45 || random() > growth * lerp(0.3, 1, drift) * thickest || nearRiver(x, z, 0.5)) continue;
+        if (growth < least || random() > Math.max(growth, least * 3) * lerp(0.3, 1, drift) * thickest || nearRiver(x, z, 0.5)) continue;
         if (taken.some((spot) => Math.hypot(x - spot.x, z - spot.z) < spot.r)) continue;
         const scale = lerp(...size, random()) * lerp(0.7, 1, growth);
         const y = groundHeight(x, z) - 0.03;
@@ -219,17 +221,59 @@ export class Forest {
     const leaf = this.leaf(true);
     const { plants } = config;
     const ferns = sow(plants.ferns, 1, 0, [0.42, 1.05], [0.62, 0.95]);
-    this.layer(new Scatter(shapes.fern(11, 3), leaf, ferns, 5, 0.6, 1), 0, 13, true);
+    this.layer(new Scatter(shapes.fern(13, 4), leaf, ferns, 5, 0.6, 1), 0, 13, true);
     this.layer(new Scatter(shapes.fern(6, 2), leaf, ferns, 5, 0.6, 1), 13, Infinity, true);
     this.layer(new Scatter(shapes.shrub(), leaf, sow(plants.shrubs, 0.7, 17, [0.45, 0.95], [0.6, 0.85]), 5, 1, 1), 0, Infinity, true);
     this.layer(new Scatter(shapes.sorrel(), leaf, sow(plants.sorrel, 1, 31, [0.7, 1.4], [0.65, 0.95]), 5, 0.1, 0.6), 0, Infinity, true);
+    // Everything below is only for the setting with everything.
+    const more = sow(plants.moreFerns, 1, 5, [0.55, 1.45], [0.62, 0.95]);
+    this.layer(new Scatter(shapes.fern(15, 5), leaf, more, 5, 0.9, 1.3), 0, 8, true, true);
+    this.layer(new Scatter(shapes.fern(8, 3), leaf, more, 5, 0.9, 1.3), 8, Infinity, true, true);
+    const lawn = sow(plants.grass, 1.6, 53, [0.6, 1.5], [0.7, 1], 0.12);
+    this.layer(new Scatter(shapes.grass(26), leaf, lawn, 4, 0.3, 0.5), 0, 7, true, true);
+    this.layer(new Scatter(shapes.grass(9), leaf, lawn, 4, 0.3, 0.5), 7, 15, true, true);
+    const shadow = plantShadow(leaf, this.shared);
+    for (const { scatter, thin, near } of this.layers) if (thin && near === 0) scatter.mesh.customDepthMaterial = shadow;
+  }
+
+  /** Shaggy moss on the shaded and leaning sides of the great trunks, thickest at the foot. */
+  private addMoss(): void {
+    const random = seededRandom(77);
+    const [out, up, side] = [new Vector3(), new Vector3(), new Vector3()];
+    const tufts: Planted[] = [];
+    const tint = (): Color => new Color().setHSL(lerp(0.19, 0.24, random()), 0.5, lerp(0.8, 1, random()));
+    const add = (x: number, y: number, z: number, size: number): void => {
+      side.crossVectors(UP, out).normalize();
+      up.crossVectors(out, side).normalize();
+      tufts.push({ matrix: new Matrix4().makeBasis(side, up, out).scale(new Vector3(size, size, size)).setPosition(x, y, z), colour: tint() });
+    };
+    for (const { x, y, z, radius, tall, yaw } of this.layout.giants) {
+      for (let i = 0; i < 900; i++) {
+        const [angle, high] = [random() * Math.PI * 2, 6.5 * random() ** 2.1];
+        const world = angle + yaw;
+        // The same side as the flat moss drawn on the bark, and the ridges more than the folds.
+        const facing = (Math.sin(world) * -0.55 + Math.cos(world) * 0.83) * 0.5 + 0.5;
+        const ridge = giantRadius(angle, high) / giantRadius(angle + 0.3, high) + giantRadius(angle, high) / giantRadius(angle - 0.3, high) - 2;
+        if (random() > facing * 0.65 + Math.exp(-high / 1.5) * 0.4 + ridge * 0.9 - 0.12) continue;
+        const wide = giantRadius(angle, high) * radius;
+        const slope = ((giantRadius(angle, Math.max(high - 0.1, 0)) - giantRadius(angle, high + 0.1)) * radius) / (0.2 * tall);
+        const turn = (giantRadius(angle + 0.03, high) - giantRadius(angle - 0.03, high)) / 0.06 / giantRadius(angle, high);
+        out.set(Math.sin(world) - Math.cos(world) * turn, slope * 0.7, Math.cos(world) + Math.sin(world) * turn).normalize();
+        add(x + Math.sin(world) * wide, y + high * tall, z + Math.cos(world) * wide, lerp(0.26, 0.5, random()) * lerp(1, 1.35, radius / 1.75));
+      }
+    }
+    const leaf = this.leaf(true, true);
+    this.layer(new Scatter(shapes.mossTuft(), leaf, tufts, 5, 2, 0.5), 0, 13, true, true);
   }
 
   setQuality(quality: Quality): void {
     this.level = qualityLevels[quality];
     this.shared.uReach.value = this.level.plantReach;
     this.shafts.visible = this.level.shafts;
+    this.shared.uAdded.value = this.level.finish ? 2.2 : 1;
     this.drift.setShare(this.level.drift);
+    // Ferns and shrubs cast shadows of their own when there is a picture sharp enough to show them.
+    for (const { scatter, near, thin } of this.layers) if (scatter.mesh.customDepthMaterial) scatter.mesh.castShadow = this.level.finish && near === 0 && thin === true;
   }
 
   /** @param height of the picture in pixels. */
@@ -246,12 +290,17 @@ export class Forest {
   update(camera: PerspectiveCamera, body: Vector3, seconds: number, under: boolean): void {
     this.shared.uWind.value += seconds;
     this.shared.uBody.value.copy(body);
+    this.shared.uEye.value.copy(camera.position);
     this.shafts.visible = this.level.shafts && !under;
     this.drift.node.visible = !under;
     camera.updateMatrixWorld();
     this.frustum.setFromProjectionMatrix(this.view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     const { plants, plantReach, detail } = this.level;
-    for (const { scatter, near, far, thin } of this.layers) {
+    for (const { scatter, near, far, thin, rich } of this.layers) {
+      if (rich && !this.level.finish) {
+        scatter.mesh.visible = false;
+        continue;
+      }
       const limit = thin ? Math.min(far * detail, plantReach + 4) : far > 60 ? far : far * detail;
       scatter.update(camera.position, this.frustum, near * detail, limit, thin ? plants : 1);
     }

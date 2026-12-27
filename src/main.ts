@@ -49,7 +49,7 @@ async function start(): Promise<void> {
     render: (alpha, seconds) => {
       game.present(alpha, seconds);
       renderer.info.reset();
-      renderer.render(game.scene, game.camera.camera);
+      game.draw(renderer);
     },
     measure: (intervalMs, cpuMs) => overlay.record(intervalMs, cpuMs),
   });

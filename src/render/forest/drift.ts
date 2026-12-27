@@ -196,7 +196,7 @@ function moteMaterial(shared: WoodUniforms): ShaderMaterial {
     uniforms: { ...shared },
     vertexShader: /* glsl */ `
       attribute vec3 seed;
-      uniform float uHalf;
+      uniform float uHalf, uAdded;
       varying vec3 vGlow;
       varying float vCore;
       ${sunlight(1)}
@@ -237,7 +237,7 @@ function moteMaterial(shared: WoodUniforms): ShaderMaterial {
         // Smaller than a dot is drawn as a fainter dot, so nothing flickers.
         float least = 1.6;
         shine *= min(1.0, pixels * pixels / (least * least));
-        vGlow = (${each(({ colour, strength }) => `${vec3(colour)} * ${real(strength)}`)}) * shine;
+        vGlow = (${each(({ colour, strength }) => `${vec3(colour)} * ${real(strength)}`)}) * shine * uAdded;
         vCore = step(1.5, kind);
         gl_PointSize = clamp(pixels, least, 48.0);
         gl_Position = shine > 0.004 ? projectionMatrix * viewMatrix * vec4(at, 1.0) : vec4(2.0, 2.0, 2.0, 1.0);
