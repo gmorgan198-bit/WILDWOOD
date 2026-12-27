@@ -1,5 +1,6 @@
 import { MathUtils } from 'three';
 import { forestConfig as config } from '../data/forest';
+import { cragConfig } from '../data/rocks';
 import { GREAT_TREES } from './canopy';
 import { CLEARINGS } from './glade';
 import { GIANT_HEIGHT } from './giant';
@@ -18,10 +19,13 @@ const COURSE = { left: 4, right: 21, back: -9, front: 8 } as const;
 const inCourse = (x: number, z: number, margin: number): boolean =>
   x > COURSE.left - margin && x < COURSE.right + margin && z > COURSE.back - margin && z < COURSE.front + margin;
 
+/** The way to the crag. Kept apart from the older trails, as the great trees were planted round those. */
+export const toCrag = (x: number, z: number): number => fromTrail(x, z, [cragConfig.trail]);
+
 /** Distance to the nearest trail. */
-export function fromTrail(x: number, z: number): number {
+export function fromTrail(x: number, z: number, trails: readonly (readonly (readonly [number, number])[])[] = config.trails): number {
   let best = Infinity;
-  for (const trail of config.trails) {
+  for (const trail of trails) {
     for (let i = 0; i < trail.length - 1; i++) {
       const [ax, az] = trail[i] as readonly [number, number];
       const [bx, bz] = trail[i + 1] as readonly [number, number];
@@ -38,9 +42,9 @@ export function patches(x: number, z: number): number {
   return Math.sin(x * 0.31 + Math.sin(z * 0.23) * 1.7) * 0.5 + Math.sin(z * 0.37 - Math.sin(x * 0.19) * 2.1 + 1.3) * 0.5;
 }
 
-/** 0 on bare trails and in the open middle of clearings, 1 in deep undergrowth. */
-export function undergrowth(x: number, z: number): number {
-  const trail = smoothstep(fromTrail(x, z) + patches(x * 3, z * 3) * 0.3, config.trailWidth * 0.8, config.trailWidth * 2.6);
+/** 0 on bare trails and in the open middle of clearings, 1 in deep undergrowth. `crag` counts the trail to it. */
+export function undergrowth(x: number, z: number, crag = true): number {
+  const trail = smoothstep(Math.min(fromTrail(x, z), crag ? toCrag(x, z) : Infinity) + patches(x * 3, z * 3) * 0.3, config.trailWidth * 0.8, config.trailWidth * 2.6);
   let open = 1;
   for (const { x: cx, z: cz, radius } of [{ ...GROVE, radius: 4 }, ...CLEARINGS]) open = Math.min(open, smoothstep(Math.hypot(x - cx, z - cz), radius * 0.35, radius));
   return trail * (0.3 + 0.7 * open) * smoothstep(Math.hypot(x, z), 1.5, 5);

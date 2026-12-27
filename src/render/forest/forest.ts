@@ -4,15 +4,16 @@ import {
 } from 'three';
 import { forestConfig as config, type Quality, qualityLevels } from '../../data/forest';
 import { CLIMBED, GREAT_TREES } from '../../world/canopy';
-import { patches, undergrowth } from '../../world/forest';
+import { patches, toCrag, undergrowth } from '../../world/forest';
 import { createLimbGeometry } from '../../world/geometry';
 import { GIANT_HEIGHT, giantRadius } from '../../world/giant';
-import { groundHeight, seededRandom, type WorldLayout } from '../../world/layout';
+import { groundHeight, nearCrag, seededRandom, type WorldLayout } from '../../world/layout';
 import type { Limb } from '../../world/limb';
 import { nearRiver } from '../../world/river';
 import { SLIM } from '../../world/slim';
 import type { DaylightUniforms } from '../daylight';
 import { createShafts, createSky } from './atmosphere';
+import { cragFerns, CragMesh } from './cragMesh';
 import { Drift } from './drift';
 import { createBarkPictures, createLeafPicture, createLitterPicture } from './pictures';
 import { type Planted, Scatter } from './scatter';
@@ -38,6 +39,7 @@ export class Forest {
   private readonly layers: Layer[] = [];
   private readonly shafts: Mesh;
   private readonly drift: Drift;
+  private readonly crag: CragMesh;
   private readonly leaves = createLeafPicture();
   private readonly bark = createBarkPictures();
   private readonly frustum = new Frustum();
@@ -59,6 +61,8 @@ export class Forest {
     this.addSlim();
     this.addClimbing(limbs);
     this.addStill();
+    this.crag = new CragMesh(this.stone);
+    this.node.add(this.crag.node);
     this.addUndergrowth();
     this.addMoss();
     this.node.add(createSky(this.shared), this.shafts, this.drift.node);
@@ -212,7 +216,7 @@ export class Forest {
         const [far, angle] = [host ? host.radius * 1.7 + random() * 2.6 : Math.sqrt(random()) * 61, random() * Math.PI * 2];
         const [x, z] = [(host?.x ?? 0) + Math.cos(angle) * far, (host?.z ?? 0) + Math.sin(angle) * far];
         if (Math.hypot(x, z) > 72) continue;
-        const growth = undergrowth(x, z);
+        const growth = undergrowth(x, z, false);
         const drift = MathUtils.smoothstep(patches(x + salt, z - salt * 0.7), -0.7, 0.5);
         if (growth < least || random() > Math.max(growth, least * 3) * lerp(0.3, 1, drift) * thickest || nearRiver(x, z, 0.5)) continue;
         if (taken.some((spot) => Math.hypot(x - spot.x, z - spot.z) < spot.r)) continue;
@@ -221,7 +225,11 @@ export class Forest {
         const tilt = new Vector3(groundHeight(x - 0.3, z) - groundHeight(x + 0.3, z), 0.6, groundHeight(x, z - 0.3) - groundHeight(x, z + 0.3)).normalize().lerp(UP, 0.4).normalize();
         found.push({ matrix: place(x, y, z, random() * 7, scale, scale * lerp(0.85, 1.15, random()), scale, tilt), colour: new Color().setHSL(lerp(0.18, 0.27, random()), 0.2, lerp(...light, random())) });
       }
-      return found;
+      // The crag and the way to it came last. Clearing them afterwards leaves everything else where it was.
+      return found.filter(({ matrix: { elements } }) => {
+        const [x, z] = [elements[12] as number, elements[14] as number];
+        return !nearCrag(x, z, -2.2) && toCrag(x, z) > config.trailWidth * lerp(0.9, 1.8, patches(x * 3, z * 3) * 0.5 + 0.5);
+      });
     };
     const leaf = this.leaf(true);
     const { plants } = config;
@@ -230,6 +238,9 @@ export class Forest {
     this.layer(new Scatter(shapes.fern(6, 2), leaf, ferns, 5, 0.6, 1), 13, Infinity, true);
     this.layer(new Scatter(shapes.shrub(), leaf, sow(plants.shrubs, 0.7, 17, [0.45, 0.95], [0.6, 0.85]), 5, 1, 1), 0, Infinity, true);
     this.layer(new Scatter(shapes.sorrel(), leaf, sow(plants.sorrel, 1, 31, [0.7, 1.4], [0.65, 0.95]), 5, 0.1, 0.6), 0, Infinity, true);
+    const ledges = cragFerns();
+    this.layer(new Scatter(shapes.fern(13, 4), leaf, ledges, 5, 0.6, 7), 0, 16, true);
+    this.layer(new Scatter(shapes.fern(6, 2), leaf, ledges, 5, 0.6, 7), 16, Infinity, true);
     // Everything below is only for the setting with everything.
     const more = sow(plants.moreFerns, 1, 5, [0.55, 1.45], [0.62, 0.95]);
     this.layer(new Scatter(shapes.fern(15, 5), leaf, more, 5, 0.9, 1.3), 0, 8, true, true);
@@ -289,6 +300,7 @@ export class Forest {
   /** Shows all the trees round a place, for a picture taken in every direction. */
   surround(eye: Vector3): void {
     this.shafts.visible = this.drift.node.visible = false;
+    this.crag.update(eye, 0);
     for (const { scatter, far, thin } of this.layers) scatter.update(eye, null, 0, thin ? 0 : far > 60 ? 60 : 0);
   }
 
@@ -301,6 +313,7 @@ export class Forest {
     camera.updateMatrixWorld();
     this.frustum.setFromProjectionMatrix(this.view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     const { plants, plantReach, detail } = this.level;
+    this.crag.update(camera.position, this.level.crag);
     for (const { scatter, near, far, thin, rich } of this.layers) {
       if (rich && !this.level.finish) {
         scatter.mesh.visible = false;

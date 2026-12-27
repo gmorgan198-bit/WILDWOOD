@@ -56,6 +56,11 @@ export class Limb {
     return true;
   }
 
+  /** Whether it is rock, which has a surface but no middle line. */
+  get rough(): boolean {
+    return false;
+  }
+
   /** How far out the bark is, in one direction from a place on the limb. */
   bark(here: LimbPoint, _outward: Vector3): number {
     return here.radius;

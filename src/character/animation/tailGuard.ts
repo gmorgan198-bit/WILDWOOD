@@ -40,6 +40,7 @@ export class TailGuard {
   private readonly to = new Vector3();
   private readonly turn = new Quaternion();
   private readonly here = limbPoint();
+  private readonly away = new Vector3();
 
   constructor(rig: CreatureRig, private readonly physics: PhysicsWorld, private readonly limbs: LimbIndex) {
     const chain = ['tail1', 'tail2', 'tail3', 'tail4', 'tail5', 'tail6', 'tail7', 'rudderL'].map((name) => rig.bone(name));
@@ -60,7 +61,8 @@ export class TailGuard {
     // The clinging pose already hangs clear of the trunk it is on.
     const { onBranch, headFirst, move } = view.climb;
     const held = onBranch || headFirst || move ? null : view.climb.limb;
-    if (held) {
+    if (held?.rough) held.surface(this.origin, this.from, this.outward);
+    else if (held) {
       const { centre, axis } = held.at(held.nearest(this.origin), this.here);
       this.outward.subVectors(this.origin, centre);
       this.outward.addScaledVector(axis, -this.outward.dot(axis)).normalize();
@@ -76,7 +78,8 @@ export class TailGuard {
       if (!held && view.climb.phase !== 'off') this.wanted.addScaledVector(this.outward, this.wanted.length() * OUTWARD);
       if (own) this.pushOut(own, ways);
       // Hanging onto a branch it would fold up, so it lies along it, away from the trunk.
-      if (held && this.wanted.lengthSq() > 0) {
+      if (held?.rough) this.pushOut(held, ways);
+      else if (held && this.wanted.lengthSq() > 0) {
         this.wanted.addScaledVector(this.outward, this.wanted.length() * OUTWARD);
         this.pushOut(held, ways);
       }
@@ -105,6 +108,11 @@ export class TailGuard {
 
   /** Adds what it takes to bring `point` clear of a limb, always round the same side. */
   private pushOut(limb: Limb, ways: Map<Limb, Vector3>): void {
+    if (limb.rough) {
+      const short = BARK_CLEARANCE - limb.surface(this.from.copy(this.point).add(this.wanted), this.to, this.away);
+      if (short > 0) this.wanted.addScaledVector(this.away, short);
+      return;
+    }
     const { centre, axis, radius } = limb.at(limb.nearest(this.point), this.here);
     const reach = radius + BARK_CLEARANCE;
     const out = this.to.copy(this.point).add(this.wanted).sub(centre);

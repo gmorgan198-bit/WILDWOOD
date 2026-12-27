@@ -30,7 +30,7 @@ await Promise.all(jobs.map(async(job)=>{
   const cmd={x:0,y:0,yaw:0,sprint:false,jumpHeld:false,jump:false,act:false,crouch:false,actionHeld:false,crouchHeld:false};
   const input={readMove:(yaw,pressed)=>{const y=cmd.look??job.camYaw??yaw;const s=Math.sin(y),c=Math.cos(y);const i={x:s*cmd.y-c*cmd.x,z:c*cmd.y+s*cmd.x,sprint:cmd.sprint,jumpHeld:cmd.jumpHeld,jumpPressed:cmd.jump,actionPressed:pressed,crouchPressed:cmd.crouch,actionHeld:cmd.actionHeld,crouchHeld:cmd.crouchHeld,stickX:cmd.x,stickY:cmd.y,viewYaw:y};cmd.jump=cmd.crouch=false;return i},
    readAction:()=>{const a=cmd.act;cmd.act=false;return a},readLook:()=>({dragX:0,dragY:0,pinch:1}),show(){}};
-  const g=await Game.create(input,{cameraDistance:2.6,autoFollow:true,lookSensitivity:1,invertLook:false,quality:job.quality??'medium'});
+  const g=await Game.create(input,{cameraDistance:2.6,autoFollow:true,lookSensitivity:1,invertLook:false,quality:job.quality??'medium',timeOfDay:'morning'});
   const m=g.movement; const [w,h]=job.size??[300,300];
   const rend=new T.WebGLRenderer({canvas:document.getElementById('c'),antialias:true,preserveDrawingBuffer:true});
   rend.setSize(w,h); rend.shadowMap.enabled=true; (await import('/src/render/forest/atmosphere.ts')).installAtmosphere(); rend.toneMapping=T.CustomToneMapping; g.prepare(rend); g.resize(w/h,h);

@@ -2,8 +2,9 @@ import {
   Camera, CustomBlending, InstancedBufferAttribute, InstancedBufferGeometry, LinearFilter, MaxEquation, Mesh, OneFactor, PlaneGeometry, RedFormat, Scene,
   ShaderMaterial, type Texture, type WebGLRenderer, WebGLRenderTarget,
 } from 'three';
+import { cragConfig } from '../../data/rocks';
 import { giantRadius } from '../../world/giant';
-import { GROUND_SIZE, type WorldLayout } from '../../world/layout';
+import { GROUND_SIZE, groundHeight, type WorldLayout } from '../../world/layout';
 import { SLIM } from '../../world/slim';
 import type { DaylightUniforms } from '../daylight';
 
@@ -87,6 +88,9 @@ export class ShadeMap {
   }
 }
 
+/** The crag as a tapering column, a little inside its real sides: height above its foot, and radius. */
+const CRAG = [[0, 7.3], [3, 6.3], [6, 5.3], [9, 4.6], [12, 3.6], [13.4, 2.8]] as const;
+
 /** Every trunk and branch as straight pieces: place and radius of the two ends of each. */
 function parts({ giants, trees, limbs }: WorldLayout): [number[], number[]] {
   const [low, high]: [number[], number[]] = [[], []];
@@ -107,5 +111,12 @@ function parts({ giants, trees, limbs }: WorldLayout): [number[], number[]] {
       high.push(...point);
     });
   }
+  const { x, z, sunk } = cragConfig;
+  const foot = groundHeight(x, z) - sunk;
+  CRAG.slice(1).forEach(([up, radius], i) => {
+    const [lower, wider] = CRAG[i] as readonly [number, number];
+    low.push(x, foot + lower, z, wider);
+    high.push(x, foot + up, z, radius);
+  });
   return [low, high];
 }

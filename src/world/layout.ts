@@ -3,6 +3,7 @@ import { CANOPY_VINES, createCanopy, GREAT_TREES } from './canopy';
 import { CLEARINGS, createGlade, VINES } from './glade';
 import { createGrove, GROVE } from './grove';
 import { LOWER, RIVER_ROCKS } from '../data/river';
+import { cragConfig } from '../data/rocks';
 import { type Giant, plantGiants } from './forest';
 import type { LimbData } from './limb';
 import { nearRiver, shapeGround } from './river';
@@ -66,6 +67,9 @@ export function groundHeight(x: number, z: number): number {
   return riverGround(x, z);
 }
 
+/** On or right beside the crag. */
+export const nearCrag = (x: number, z: number, margin = 0): boolean => Math.hypot(x - cragConfig.x, z - cragConfig.z) < cragConfig.clear + margin;
+
 /** `river` false gives the land as it was before the river, for replaying recordings made there. */
 export function createLayout(river = true): WorldLayout {
   const groundHeight = river ? riverGround : rollingHeight;
@@ -118,9 +122,10 @@ export function createLayout(river = true): WorldLayout {
     && canopy.every((tree) => Math.hypot(x - tree.x, z - tree.z) > tree.radius + 1.6);
   return {
     river,
-    trees: trees.filter((tree) => outside(tree) && apart(tree)),
+    // The crag came last, so only what stood in its way has gone.
+    trees: trees.filter((tree) => outside(tree) && apart(tree) && !(river && nearCrag(tree.x, tree.z))),
     giants,
-    rocks: [...rocks.filter((rock) => outside(rock) && apart(rock)), ...(river ? OUTCROP : []).map(({ x, z, up, size, turn }): Rock =>
+    rocks: [...rocks.filter((rock) => outside(rock) && apart(rock) && !(river && nearCrag(rock.x, rock.z))), ...(river ? OUTCROP : []).map(({ x, z, up, size, turn }): Rock =>
       ({ x, y: groundHeight(x, z) + up, z, size: [...size], turn: [turn * 0.3, turn, 0] }))],
     riverRocks: (river ? RIVER_ROCKS : []).map(({ x, z, up, size, turn }): Rock => ({ x, y: LOWER + up, z, size, turn: [turn * 0.4, turn, turn * 0.3] })),
     limbs: [...createGrove(groundHeight), ...createGlade(groundHeight), ...(river ? createCanopy(groundHeight) : [])],

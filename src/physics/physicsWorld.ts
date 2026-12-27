@@ -1,6 +1,8 @@
 import RAPIER from '@dimforge/rapier3d-compat';
-import { Euler, Quaternion, Vector3 } from 'three';
+import { Box3, type BufferAttribute, type BufferGeometry, Euler, Quaternion, Vector3 } from 'three';
 import { barkRings, createGroundGeometry, createRockGeometry } from '../world/geometry';
+import { BOULDER_HEIGHT, cliffConfig } from '../data/rocks';
+import { createCrag } from '../world/crag';
 import { giantBlocks } from '../world/giant';
 import type { Limb } from '../world/limb';
 import { SLIM } from '../world/slim';
@@ -9,6 +11,12 @@ import { SWING_FRAME, TRUNK, type WorldLayout } from '../world/layout';
 
 const DOWN = { x: 0, y: -1, z: 0 };
 const NO_TURN = { x: 0, y: 0, z: 0, w: 1 };
+
+/** Rock that can be climbed, and a box round it. */
+interface Climbable { readonly collider: RAPIER.Collider; /** Part of the world itself, not a copy of some of the ground. */ readonly solid: boolean; readonly low: Vector3; readonly high: Vector3 }
+
+/** Rock further off than this is not looked for. */
+const ROCK_REACH = 1.6;
 
 /** Collision queries against the static world. The only file that knows Rapier. */
 export class PhysicsWorld {
@@ -19,6 +27,7 @@ export class PhysicsWorld {
     /** Which limb a collider is part of. */
     private readonly limbOf: ReadonlyMap<number, Limb>,
     private readonly ground: number,
+    private readonly rocks: readonly Climbable[],
   ) {}
 
   /** `stems` are the trunks of the layout's own trees, in the same order, for telling them apart. */
@@ -26,11 +35,12 @@ export class PhysicsWorld {
     await RAPIER.init();
     const world = new RAPIER.World({ x: 0, y: 0, z: 0 });
     const limbOf = new Map<number, Limb>();
-    const ground = addColliders(world, layout, stems, limbOf);
+    const rocks: Climbable[] = [];
+    const ground = addColliders(world, layout, stems, limbOf, rocks);
     addLimbs(world, limbs, limbOf);
     // One step builds the query structures. Nothing here ever moves.
     world.step();
-    return new PhysicsWorld(world, limbOf, ground);
+    return new PhysicsWorld(world, limbOf, ground, rocks);
   }
 
   /** Distance a sphere can travel along a unit direction, or null if clear. */
@@ -77,6 +87,34 @@ export class PhysicsWorld {
     return hit ? hit.time_of_impact : distance;
   }
 
+  /**
+   * The climbable rock nearest to a point, and its outward direction. Returns the distance,
+   * negative inside the rock, or null when there is none near.
+   */
+  rockSurface(point: Vector3, onRock: Vector3, normal: Vector3): number | null {
+    let best: number | null = null;
+    for (const { collider, low, high } of this.rocks) {
+      if (point.x < low.x || point.y < low.y || point.z < low.z || point.x > high.x || point.y > high.y || point.z > high.z) continue;
+      const found = collider.projectPoint(point, false);
+      if (!found) continue;
+      const far = Math.hypot(point.x - found.point.x, point.y - found.point.y, point.z - found.point.z);
+      const gap = found.isInside ? -far : far;
+      if (best !== null && gap >= best) continue;
+      best = gap;
+      onRock.copy(found.point as Vector3);
+      if (far > 1e-5) normal.subVectors(point, onRock).divideScalar(gap);
+    }
+    return best;
+  }
+
+  /** As `overlap`, for a climber on rock: everything but the rock itself. The cliff is part of the ground, so there that is left out too. */
+  overlapOffRock(centre: Vector3, radius: number, normal: Vector3): number {
+    const cliff = Math.hypot(centre.x - cliffConfig.x, centre.z - cliffConfig.z) < cliffConfig.reach;
+    const nearest = this.world.projectPoint(centre, false, undefined, undefined, undefined, undefined,
+      (collider) => !(cliff && collider.handle === this.ground) && !this.rocks.some((rock) => rock.solid && rock.collider.handle === collider.handle));
+    return depthInto(nearest, centre, radius, normal);
+  }
+
   private ball(radius: number): RAPIER.Ball {
     let ball = this.balls.get(radius);
     if (!ball) this.balls.set(radius, (ball = new RAPIER.Ball(radius)));
@@ -106,8 +144,34 @@ function addLimbs(world: RAPIER.World, limbs: readonly Limb[], limbOf: Map<numbe
   }
 }
 
+/** A copy of the ground at the cliff in a world of its own, only for finding the nearest rock. */
+function addCliff(ground: BufferGeometry, climbed: (collider: RAPIER.Collider, solid: boolean, low: Vector3, high: Vector3) => void): void {
+  const at = ground.getAttribute('position');
+  const index = ground.getIndex()?.array ?? [];
+  const near: number[] = [];
+  for (let i = 0; i < index.length; i += 3) {
+    const corner = index[i] as number;
+    if (Math.hypot(at.getX(corner) - cliffConfig.x, at.getZ(corner) - cliffConfig.z) < cliffConfig.reach + 1) near.push(corner, index[i + 1] as number, index[i + 2] as number);
+  }
+  const points = new Map<number, number>();
+  const positions: number[] = [];
+  const corners = near.map((corner) => {
+    let place = points.get(corner);
+    if (place === undefined) {
+      points.set(corner, (place = points.size));
+      positions.push(at.getX(corner), at.getY(corner), at.getZ(corner));
+    }
+    return place;
+  });
+  const alone = new RAPIER.World({ x: 0, y: 0, z: 0 });
+  const collider = alone.createCollider(RAPIER.ColliderDesc.trimesh(new Float32Array(positions), new Uint32Array(corners), RAPIER.TriMeshFlags.ORIENTED));
+  alone.step();
+  const { x, z, reach } = cliffConfig;
+  climbed(collider, false, new Vector3(x - reach, -5, z - reach), new Vector3(x + reach, 5, z + reach));
+}
+
 /** Returns the ground's collider. */
-function addColliders(world: RAPIER.World, layout: WorldLayout, stems: Stems | undefined, limbOf: Map<number, Limb>): number {
+function addColliders(world: RAPIER.World, layout: WorldLayout, stems: Stems | undefined, limbOf: Map<number, Limb>, rocks: Climbable[]): number {
   const add = (shape: RAPIER.ColliderDesc | null, x = 0, y = 0, z = 0, turn = new Quaternion()): number => {
     if (!shape) throw new Error('Could not build a collision shape');
     return world.createCollider(shape.setTranslation(x, y, z).setRotation(turn)).handle;
@@ -118,6 +182,10 @@ function addColliders(world: RAPIER.World, layout: WorldLayout, stems: Stems | u
     new Float32Array(ground.getAttribute('position').array),
     new Uint32Array(ground.getIndex()?.array ?? []),
   ));
+
+  const climbed = (collider: RAPIER.Collider, solid: boolean, low: Vector3, high: Vector3): void => {
+    rocks.push({ collider, solid, low: low.subScalar(ROCK_REACH), high: high.addScalar(ROCK_REACH) });
+  };
 
   const belongs = (handle: number, stem: Limb | undefined): void => {
     if (stem?.data.climbable) limbOf.set(handle, stem);
@@ -147,7 +215,21 @@ function addColliders(world: RAPIER.World, layout: WorldLayout, stems: Stems | u
   for (const rock of [...layout.rocks, ...layout.riverRocks]) {
     const scaled = new Float32Array(rockPoints.length);
     for (let i = 0; i < scaled.length; i++) scaled[i] = (rockPoints[i] ?? 0) * (rock.size[i % 3] ?? 1);
-    add(RAPIER.ColliderDesc.convexHull(scaled), rock.x, rock.y, rock.z, new Quaternion().setFromEuler(new Euler(...rock.turn)));
+    const handle = add(RAPIER.ColliderDesc.convexHull(scaled), rock.x, rock.y, rock.z, new Quaternion().setFromEuler(new Euler(...rock.turn)));
+    // Small stones on the cliff are climbed over as part of it.
+    const onCliff = Math.hypot(rock.x - cliffConfig.x, rock.z - cliffConfig.z) < cliffConfig.reach;
+    if (layout.river && (rock.size[1] >= BOULDER_HEIGHT || onCliff)) {
+      const reach = Math.max(...rock.size) * 0.6;
+      climbed(world.getCollider(handle), true, new Vector3(rock.x - reach, rock.y - reach, rock.z - reach), new Vector3(rock.x + reach, rock.y + reach, rock.z + reach));
+    }
+  }
+  if (layout.river) {
+    // Which way each triangle faces is kept, so that inside and outside can be told apart.
+    const crag = createCrag().plain;
+    const shape = RAPIER.ColliderDesc.trimesh(crag.getAttribute('position').array as Float32Array, crag.getIndex()?.array as Uint32Array, RAPIER.TriMeshFlags.ORIENTED);
+    const box = new Box3().setFromBufferAttribute(crag.getAttribute('position') as BufferAttribute);
+    climbed(world.createCollider(shape), true, box.min, box.max);
+    addCliff(ground, climbed);
   }
 
   for (const { position, size, pitch } of layout.blocks) {
