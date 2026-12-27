@@ -51,6 +51,16 @@ export class Limb {
     });
   }
 
+  /** Whether the bark is the same distance out in every direction. */
+  get round(): boolean {
+    return true;
+  }
+
+  /** How far out the bark is, in one direction from a place on the limb. */
+  bark(here: LimbPoint, _outward: Vector3): number {
+    return here.radius;
+  }
+
   at(distance: number, out: LimbPoint): LimbPoint {
     const along = MathUtils.clamp(distance / this.spacing, 0, this.samples.length - 1);
     const i = Math.min(Math.floor(along), this.samples.length - 2);
@@ -82,17 +92,27 @@ export class Limb {
 
   /** Gap from a point to the bark, counting the ends too. Negative inside. */
   gap(point: Vector3): number {
-    const { centre, radius } = this.at(this.nearest(point), this.found);
-    return point.distanceTo(centre) - radius;
+    const here = this.at(this.nearest(point), this.found);
+    return point.distanceTo(here.centre) - this.bark(here, this.offset.subVectors(point, here.centre));
+  }
+
+  /**
+   * The bark closest to a point, for taking hold of. Writes the direction out from the
+   * middle of the limb to that bark. Returns the gap to it.
+   */
+  closest(point: Vector3, onBark: Vector3, outward: Vector3): number {
+    return this.surface(point, onBark, outward);
   }
 
   /** Writes the bark nearest to a point and its outward direction. Returns the gap to it. */
   surface(point: Vector3, onBark: Vector3, normal: Vector3): number {
-    const { centre, axis, radius } = this.at(this.nearest(point), this.found);
+    const here = this.at(this.nearest(point), this.found);
+    const { centre, axis } = here;
     normal.subVectors(point, centre);
     normal.addScaledVector(axis, -normal.dot(axis));
     const out = normal.length();
     normal.divideScalar(Math.max(out, 1e-6));
+    const radius = this.bark(here, normal);
     onBark.copy(centre).addScaledVector(normal, radius);
     return out - radius;
   }

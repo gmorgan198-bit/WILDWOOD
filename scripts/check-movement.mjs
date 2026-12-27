@@ -22,12 +22,14 @@ try {
   const { movementConfig: config } = await load('/src/data/movement.ts');
   const { Limb } = await load('/src/world/limb.ts');
   const { LimbIndex } = await load('/src/world/limbIndex.ts');
+  const { createStems } = await load('/src/world/stem.ts');
   const { climbingConfig } = await load('/src/data/climbing.ts');
   // The land as it was when the approved play was recorded. check-water.mjs plays in the full world.
   const layout = createLayout(false);
   const limbs = layout.limbs.map((data) => new Limb(data));
-  const index = new LimbIndex(limbs);
-  const physics = await PhysicsWorld.create(layout, limbs);
+  const stems = createStems(layout);
+  const index = new LimbIndex([...limbs, ...stems.trees, ...stems.giants]);
+  const physics = await PhysicsWorld.create(layout, limbs, stems);
   const DT = 1 / 60;
   const still = { x: 0, z: 0, sprint: false, jumpHeld: false, jumpPressed: false, actionPressed: false, stickX: 0, stickY: 0, viewYaw: 0 };
   const spawn = (x = 0, z = 0, y = 3) => new CharacterMovement(physics, new Vector3(x, y, z), index);

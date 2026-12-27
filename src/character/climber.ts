@@ -27,6 +27,8 @@ const HEIGHT = config.bodyHeight;
 const PASSES = 3;
 /** Enough to stop from a scramble. */
 const LOOK_AHEAD = 0.7;
+/** From the middle of the body to about the paws. */
+const BODY_SPAN = 0.22;
 
 /**
  * Holds a climber on a limb. Its place is a distance along the limb and a direction
@@ -63,7 +65,17 @@ export class Climber {
   private released: Limb | null = null;
   private sinceReleased = 9;
   private readonly here: LimbPoint = limbPoint();
+  private readonly beyond: LimbPoint = limbPoint();
+  private readonly aside = new Vector3();
   private readonly left = new Vector3();
+  /** Distance from the middle of the limb to the bark under the body. */
+  private radius = 1;
+  /** How much the bark spreads for each metre up and round. Nothing on a round limb. */
+  private readonly spread = { up: 0, round: 0 };
+  /** The way the bark itself faces, runs up and runs round: `normal`, the axis and `left`, tilted by the spread. */
+  private readonly skin = new Vector3();
+  private readonly skinUp = new Vector3();
+  private readonly skinLeft = new Vector3();
 
   // The path of a grab or dismount.
   private duration = 1;
@@ -89,6 +101,11 @@ export class Climber {
     private readonly limbs: LimbIndex,
     private readonly getOnto: (junction: Junction, climber: Climber) => boolean = () => false,
   ) {}
+
+  /** The limb last let go of. */
+  get lastLimb(): Limb | null {
+    return this.released;
+  }
 
   get active(): boolean {
     return this.phase !== 'off';
@@ -152,7 +169,7 @@ export class Climber {
     let nearest = reach;
     for (const limb of this.limbs.near(centre)) {
       if (limb.data.kind !== 'trunk' || (limb === this.released && this.sinceReleased < config.grab.pause)) continue;
-      const gap = limb.surface(centre, this.onBark, this.direction);
+      const gap = limb.closest(centre, this.onBark, this.direction);
       if (gap >= nearest || limb.nearest(centre) > limb.climbEnd) continue;
       this.direction.y = 0;
       if (!accept(this.direction.normalize().negate())) continue;
@@ -167,16 +184,16 @@ export class Climber {
     this.phase = 'grab';
     this.alongSpeed = this.aroundSpeed = this.lean = this.downHeld = 0;
     this.headFirst = false;
-    limb.surface(centre, this.onBark, this.normal);
+    limb.closest(centre, this.onBark, this.normal);
     this.along = limb.nearest(this.point.copy(centre).setY(height));
     // Sideways momentum carries a little way round the trunk.
     this.settleFrame();
     const around = MathUtils.clamp(velocity.dot(this.left) * 0.08, -0.15, 0.15);
     this.moveBy(0, around);
     this.clearObstacles();
-    this.end.copy(this.barkUnderBody(this.point)).addScaledVector(this.normal, HEIGHT);
+    this.end.copy(this.barkUnderBody(this.point)).addScaledVector(this.skin, HEIGHT);
     this.face(this.endAttitude);
-    this.beginPath(centre, velocity, attitude, seconds, this.normal);
+    this.beginPath(centre, velocity, attitude, seconds, this.skin);
   }
 
   private beginPath(centre: Vector3, velocity: Vector3, attitude: Quaternion, seconds: number, outward: Vector3): void {
@@ -267,7 +284,7 @@ export class Climber {
     if (!this.headFirst && floor !== null) return false;
     const side = [this.sideSign, -this.sideSign].find((way) => this.roomToSwing(way));
     if (side === undefined) return false;
-    this.barkUnderBody(this.turned.centre).addScaledVector(this.normal, HEIGHT);
+    this.barkUnderBody(this.turned.centre).addScaledVector(this.skin, HEIGHT);
     this.headFirst = !this.headFirst;
     this.lean = 0;
     this.face(this.turned.attitude);
@@ -283,9 +300,9 @@ export class Climber {
     for (const { forward, height, radius } of config.spheres) {
       for (const angle of [0.8, 1.57, 2.35]) {
         this.barkUnderBody(this.point)
-          .addScaledVector(this.normal, height)
-          .addScaledVector(this.here.axis, forward * Math.cos(angle))
-          .addScaledVector(this.left, forward * Math.sin(angle) * way * (this.headFirst ? -1 : 1));
+          .addScaledVector(this.skin, height)
+          .addScaledVector(this.skinUp, forward * Math.cos(angle))
+          .addScaledVector(this.skinLeft, forward * Math.sin(angle) * way * (this.headFirst ? -1 : 1));
         if (this.physics.overlapBeside(this.limb as Limb, this.point, radius, this.push) > 0) return false;
       }
     }
@@ -356,10 +373,10 @@ export class Climber {
     const front = config.spheres[way > 0 !== this.headFirst ? 1 : 2];
     if (way === 0) return LOOK_AHEAD;
     this.barkUnderBody(this.point)
-      .addScaledVector(this.normal, front.height)
-      .addScaledVector(this.here.axis, front.forward * Math.cos(this.heading))
-      .addScaledVector(this.left, front.forward * Math.sin(this.heading));
-    const clear = this.physics.roomBeside(limb, this.point, this.direction.copy(this.here.axis).multiplyScalar(way), front.radius, LOOK_AHEAD);
+      .addScaledVector(this.skin, front.height)
+      .addScaledVector(this.skinUp, front.forward * Math.cos(this.heading))
+      .addScaledVector(this.skinLeft, front.forward * Math.sin(this.heading));
+    const clear = this.physics.roomBeside(limb, this.point, this.direction.copy(this.skinUp).multiplyScalar(way), front.radius, LOOK_AHEAD);
     return way > 0 ? Math.min(clear, Math.max(limb.climbEnd - this.along, 0)) : clear;
   }
 
@@ -376,35 +393,60 @@ export class Climber {
     const sin = Math.sin(this.heading);
     this.forwardSpeed = this.alongSpeed * cos + this.aroundSpeed * sin;
     this.leftSpeed = this.aroundSpeed * cos - this.alongSpeed * sin;
-    this.barkUnderBody(this.centre).addScaledVector(this.normal, HEIGHT);
+    this.barkUnderBody(this.centre).addScaledVector(this.skin, HEIGHT);
     this.face(this.attitude);
   }
 
   /** Moves over the bark, carrying the outward direction round and along with it. */
   private moveBy(along: number, around: number): void {
     const limb = this.limb as Limb;
-    this.along = MathUtils.clamp(this.along + along, 0, limb.climbEnd);
+    this.along = MathUtils.clamp(this.along + along / Math.hypot(1, this.spread.up), 0, limb.climbEnd);
     this.settleFrame();
     if (around !== 0) {
-      this.normal.addScaledVector(this.left, around / this.here.radius);
+      this.normal.addScaledVector(this.left, around / (this.radius * Math.hypot(1, this.spread.round)));
       this.settleFrame();
     }
   }
 
   private settleFrame(): void {
-    const { axis } = (this.limb as Limb).at(this.along, this.here);
+    const limb = this.limb as Limb;
+    const { axis } = limb.at(this.along, this.here);
     this.normal.addScaledVector(axis, -this.normal.dot(axis)).normalize();
     this.left.crossVectors(this.normal, axis);
+    this.radius = limb.bark(this.here, this.normal);
+    if (limb.round) {
+      this.spread.up = this.spread.round = 0;
+      this.skin.copy(this.normal);
+      this.skinUp.copy(axis);
+      this.skinLeft.copy(this.left);
+      return;
+    }
+    // Measured across the body's own size, so it lies over small hollows.
+    const { spread, skin, skinUp } = this;
+    const turn = BODY_SPAN / this.radius;
+    spread.round = (this.barkTowards(limb, turn) - this.barkTowards(limb, -turn)) / (2 * BODY_SPAN);
+    spread.up = (this.barkAlong(limb, BODY_SPAN) - this.barkAlong(limb, -BODY_SPAN)) / (2 * BODY_SPAN);
+    skin.copy(this.normal).addScaledVector(axis, -spread.up).addScaledVector(this.left, -spread.round).normalize();
+    skinUp.copy(axis).addScaledVector(skin, -skin.dot(axis)).normalize();
+    this.skinLeft.crossVectors(skin, skinUp);
+  }
+
+  private barkTowards(limb: Limb, turn: number): number {
+    return limb.bark(this.here, this.aside.copy(this.normal).addScaledVector(this.left, turn));
+  }
+
+  private barkAlong(limb: Limb, distance: number): number {
+    return limb.bark(limb.at(this.along + distance, this.beyond), this.normal);
   }
 
   private barkUnderBody(out: Vector3): Vector3 {
-    return out.copy(this.here.centre).addScaledVector(this.normal, this.here.radius);
+    return out.copy(this.here.centre).addScaledVector(this.normal, this.radius);
   }
 
   private face(out: Quaternion): void {
-    this.direction.copy(this.here.axis).multiplyScalar(Math.cos(this.heading)).addScaledVector(this.left, Math.sin(this.heading));
-    this.push.crossVectors(this.normal, this.direction);
-    out.setFromRotationMatrix(this.basis.makeBasis(this.push, this.normal, this.direction));
+    this.direction.copy(this.skinUp).multiplyScalar(Math.cos(this.heading)).addScaledVector(this.skinLeft, Math.sin(this.heading));
+    this.push.crossVectors(this.skin, this.direction);
+    out.setFromRotationMatrix(this.basis.makeBasis(this.push, this.skin, this.direction));
   }
 
   /** Slides over the bark until the body is clear of other branches. */
@@ -417,14 +459,14 @@ export class Climber {
       const [cos, sin] = [Math.cos(this.heading), Math.sin(this.heading)];
       for (const { forward, height, radius } of config.spheres) {
         this.barkUnderBody(this.point)
-          .addScaledVector(this.normal, height)
-          .addScaledVector(this.here.axis, forward * cos)
-          .addScaledVector(this.left, forward * sin);
+          .addScaledVector(this.skin, height)
+          .addScaledVector(this.skinUp, forward * cos)
+          .addScaledVector(this.skinLeft, forward * sin);
         const depth = this.physics.overlapBeside(limb, this.point, radius, this.push);
         if (depth <= 0) continue;
         // Only movement over the bark can help, so aim the whole push that way.
-        const up = this.push.dot(this.here.axis);
-        const side = this.push.dot(this.left);
+        const up = this.push.dot(this.skinUp);
+        const side = this.push.dot(this.skinLeft);
         const flat = Math.hypot(up, side);
         if (flat < 0.05) continue;
         const need = Math.min(depth / flat, radius);

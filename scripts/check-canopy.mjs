@@ -21,12 +21,14 @@ try {
   const { CharacterMovement } = await load('/src/character/characterMovement.ts');
   const { Limb } = await load('/src/world/limb.ts');
   const { LimbIndex } = await load('/src/world/limbIndex.ts');
+  const { createStems } = await load('/src/world/stem.ts');
   const { createVines } = await load('/src/world/vine.ts');
   const { River } = await load('/src/world/river.ts');
   const layout = createLayout();
   const limbs = layout.limbs.map((data) => new Limb(data));
-  const index = new LimbIndex(limbs);
-  const physics = await PhysicsWorld.create(layout, limbs);
+  const stems = createStems(layout);
+  const index = new LimbIndex([...limbs, ...stems.trees, ...stems.giants]);
+  const physics = await PhysicsWorld.create(layout, limbs, stems);
   const DT = 1 / 60;
   const still = { x: 0, z: 0, sprint: false, jumpHeld: false, jumpPressed: false, actionPressed: false, crouchPressed: false, stickX: 0, stickY: 0, viewYaw: 0 };
   const stick = (yaw, x, y, more) => ({ ...still, stickX: x, stickY: y, viewYaw: yaw, x: Math.sin(yaw) * y - Math.cos(yaw) * x, z: Math.cos(yaw) * y + Math.sin(yaw) * x, ...more });

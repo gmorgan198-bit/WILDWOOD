@@ -23,12 +23,14 @@ try {
   const { CharacterMovement } = await load('/src/character/characterMovement.ts');
   const { Limb } = await load('/src/world/limb.ts');
   const { LimbIndex } = await load('/src/world/limbIndex.ts');
+  const { createStems } = await load('/src/world/stem.ts');
   const { createVines } = await load('/src/world/vine.ts');
   const { River } = await load('/src/world/river.ts');
   const layout = createLayout();
   const limbs = layout.limbs.map((data) => new Limb(data));
-  const index = new LimbIndex(limbs);
-  const physics = await PhysicsWorld.create(layout, limbs);
+  const stems = createStems(layout);
+  const index = new LimbIndex([...limbs, ...stems.trees, ...stems.giants]);
+  const physics = await PhysicsWorld.create(layout, limbs, stems);
   const vines = createVines(layout.vines, limbs);
   const DT = 1 / 60;
   const still = { x: 0, z: 0, sprint: false, jumpHeld: false, jumpPressed: false, actionPressed: false, crouchPressed: false, stickX: 0, stickY: 0, viewYaw: 0 };
@@ -64,7 +66,7 @@ try {
     check('great trees are solid where they are drawn', early < 0.2 && late < 0.12, `at most ${early.toFixed(2)} m outside the bark, ${late.toFixed(2)} m inside`);
   }
 
-  { // Run, sprint and jump at them from all round, then away.
+  { // Run, sprint and jump at them from all round, then away. A jump may catch the bark, and Climb lets go again.
     let [stuck, inside, lost, tries] = [0, 0, 0, 0];
     const normal = new Vector3();
     const [body, deepest] = [new Vector3(), { depth: 0 }];
@@ -74,13 +76,13 @@ try {
         const [sx, sz] = [x + Math.sin(angle) * (radius * 2 + 2.2), z + Math.cos(angle) * (radius * 2 + 2.2)];
         const character = new CharacterMovement(physics, new Vector3(sx, groundHeight(sx, sz) + 0.3, sz), index, vines, new River());
         tries++;
-        for (let i = 0; i < 240; i++) {
+        for (let i = 0; i < 300; i++) {
           // Straight at it, along it, then directly away.
           const turn = i < 90 ? Math.PI : i < 150 ? Math.PI / 2 : 0;
           const yaw = angle + turn;
-          character.step({ ...still, x: Math.sin(yaw), z: Math.cos(yaw), stickY: 1, viewYaw: yaw, sprint: k % 2 === 0, jumpPressed: i === 60 || i === 80, jumpHeld: i >= 60 && i < 95 }, DT);
+          character.step({ ...still, x: Math.sin(yaw), z: Math.cos(yaw), stickY: 1, viewYaw: yaw, sprint: k % 2 === 0, jumpPressed: i === 60 || i === 80, jumpHeld: i >= 60 && i < 95, actionPressed: i >= 150 && character.climber.phase === 'hold' }, DT);
           body.copy(character.position).setY(character.position.y + 0.3);
-          const depth = physics.overlap(body, 0.12, normal);
+          const depth = character.climber.active ? 0 : physics.overlap(body, 0.12, normal);
           if (depth > 0.16) inside++;
           deepest.depth = Math.max(deepest.depth, depth);
           if (character.position.y < groundHeight(character.position.x, character.position.z) - 0.4) lost++;

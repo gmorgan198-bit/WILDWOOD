@@ -20,12 +20,14 @@ try {
   const { CharacterMovement } = await load('/src/character/characterMovement.ts');
   const { Limb } = await load('/src/world/limb.ts');
   const { LimbIndex } = await load('/src/world/limbIndex.ts');
+  const { createStems } = await load('/src/world/stem.ts');
   const { createVines } = await load('/src/world/vine.ts');
   const { swingingConfig } = await load('/src/data/swinging.ts');
   const layout = createLayout();
   const limbs = layout.limbs.map((data) => new Limb(data));
-  const index = new LimbIndex(limbs);
-  const physics = await PhysicsWorld.create(layout, limbs);
+  const stems = createStems(layout);
+  const index = new LimbIndex([...limbs, ...stems.trees, ...stems.giants]);
+  const physics = await PhysicsWorld.create(layout, limbs, stems);
   /** Nothing in it at all, for measuring flight on its own. */
   const sky = { castSphere: () => null, heightBelow: () => -900, floorBelow: () => -900, overlap: () => 0, overlapBeside: () => 0, roomBeside: (a, b, c, d, e) => e };
   const DT = 1 / 60;
