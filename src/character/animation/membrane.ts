@@ -41,6 +41,8 @@ export class Membrane {
   private readonly toBody = new Matrix4();
   private spread = 0;
   private clock = 0;
+  private gliding = 0;
+  private load = 0;
 
   constructor(rig: CreatureRig) {
     this.positions = new Float32Array(POINTS_PER_SIDE * 2 * 3);
@@ -74,16 +76,19 @@ export class Membrane {
 
   /** @param body the node this membrane shares a space with, matrices up to date. */
   update(body: Object3D, view: CharacterView, seconds: number): void {
-    const { ground, rise, fall } = config.spread;
-    const wanted = view.grounded || view.climb.phase !== 'off' || view.state === 'crouch' ? ground : view.verticalSpeed > 0 ? rise : fall;
+    const { ground, rise, fall, swing } = config.spread;
+    const { glide } = view;
+    const wanted = glide.active ? Math.max(glide.open, this.spread) : view.swing.vine ? swing : view.grounded || view.climb.phase !== 'off' || view.state === 'crouch' ? ground : view.verticalSpeed > 0 ? rise : fall;
     this.spread = MathUtils.damp(this.spread, wanted, wanted > this.spread ? config.rate.open : config.rate.fold, seconds);
     this.clock += seconds;
     this.toBody.copy(body.matrixWorld).invert();
 
     const wind = Math.hypot(view.speed, view.verticalSpeed);
     const lift = MathUtils.clamp(-view.verticalSpeed / 6, -0.5, 1);
+    this.gliding = MathUtils.damp(this.gliding, glide.active ? 1 : 0, 14, seconds);
+    this.load = MathUtils.damp(this.load, glide.load, 12, seconds);
     this.sides.forEach((side, i) => {
-      this.shapeMain(side, i * POINTS_PER_SIDE, wind, lift, view.yawRate);
+      this.shapeMain(side, i * POINTS_PER_SIDE, wind, lift, view);
       this.shapeWeb(side, i * POINTS_PER_SIDE + COLUMNS * ROWS);
     });
     this.attribute.needsUpdate = true;
@@ -108,7 +113,7 @@ export class Membrane {
   }
 
   /** A patch bounded by flank, arm, free edge and leg. */
-  private shapeMain(side: Side, start: number, wind: number, lift: number, yawRate: number): void {
+  private shapeMain(side: Side, start: number, wind: number, lift: number, { yawRate, glide }: CharacterView): void {
     const { sign } = side;
     const [f0, f1, f2, f3] = this.flank as [Vector3, Vector3, Vector3, Vector3];
     this.place(f0, side.shoulder, 0, 0, -0.01);
@@ -134,9 +139,14 @@ export class Membrane {
     const legEnd = MathUtils.lerp(1, 2, reach);
     alongPath(this.frontTip, this.arm, armEnd);
     alongPath(this.backTip, this.leg, legEnd);
-    const flutter = Math.min(wind / 9, 1) * 0.007 * (0.25 + spread);
+    // Slack skin flaps: in a dive, and near a stall.
+    const slack = this.gliding * Math.max(glide.dive, glide.landing * 0.7);
+    const flutter = Math.min(wind / 9, 1) * 0.007 * (0.25 + spread) * (1 + slack);
     // The wing on the outside of a turn fills more than the inside one.
-    const billow = spread * (0.03 + 0.05 * lift) * (1 - sign * MathUtils.clamp(yawRate * 0.12, -0.4, 0.4));
+    const falling = spread * (0.03 + 0.05 * lift) * (1 - sign * MathUtils.clamp(yawRate * 0.12, -0.4, 0.4));
+    const { still, perLoad, braking } = config.hollow;
+    const flying = spread * (still + perLoad * MathUtils.clamp(this.load, 0, 2.4) + braking * glide.landing) * (1 + sign * MathUtils.clamp(glide.bank * 0.45, -0.4, 0.4));
+    const billow = MathUtils.lerp(falling, flying, this.gliding);
 
     for (let row = 0; row < ROWS; row++) {
       const v = row / (ROWS - 1);

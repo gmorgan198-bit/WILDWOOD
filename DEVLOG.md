@@ -2,8 +2,8 @@
 
 ## Status
 Creature rig and Stage 2 (movement): built and deployed, feel approved on the phone.
-Stage 3 (climbing) is split in three. Part 3A, trunks, is approved. Part 3B, on branches, is
-built and waiting for approval on the phone.
+Stage 3A (trunks) and 3B (on branches) are approved. 3C (under branches) is parked.
+Stage 4 (gliding and vine swinging) is built and waiting for approval on the phone.
 
 ## Done
 - M1 foundation: Vite, strict TypeScript, three.js, GitHub Pages deploy.
@@ -25,8 +25,21 @@ built and waiting for approval on the phone.
 - Climbing 3B: steer from a trunk onto a branch with a pull-up, walk, run, balance, crouch,
   crawl, turn round, go back to the trunk, jump to other branches with slight aim help,
   land, drop off. Head-first descent on trunks. Seven more clips. The tail bends round bark.
+- Stage 4: membranes open by themselves on a high jump, or with Jump in the air. Steer, pitch,
+  dive, pull up, brake to land. Vines to grab, swing, pump, climb, slide down and let go of.
+  Four new clips, and a course of five trees and four vines beyond the start (`src/world/glade.ts`).
+- Fixed from 3B: landing on a branch while facing the trunk could slide the creature metres along it.
 
 ## Decisions
+- Gliding is lift, drag and gravity acting on speed. The player only sets body angles, so height
+  is always paid for. Guidance towards a branch or vine bends the path but never adds speed.
+- A small jump or a plain drop never opens the membranes, nor does a jump with a branch just ahead.
+  A fast leap off a trunk high up now does, which is a change from 3A.
+- The vine is a weight on a rope solved directly, not a physics joint: exact length, no stretch.
+  The visible vine follows it. A hard catch slips through the paws briefly instead of stopping dead.
+- Letting go keeps the exact speed. Vines can be grabbed only when offered, by button.
+- `scripts/check-air.mjs` checks flight energy, pendulum period and every challenge by inputs alone.
+  It runs as part of `check:movement`. Film jobs are in `scripts/film-air-jobs.json`.
 - On a branch the creature is always on top, facing out or in, and never tips off by walking.
   It leaves by jumping, dropping or climbing back onto the trunk.
 - Holding down on a trunk for about 0.4 s turns it head-first. A shorter pull still backs down.
@@ -65,13 +78,15 @@ built and waiting for approval on the phone.
 - A leap off a trunk that is steered more than half a turn in the air can flip over in one
   frame. It was already in 3A, so it is left alone until approved. Jumps off branches are fixed.
 - The tail can still brush up to 5 cm into bark when climbing down onto a branch.
-- Only the three grove trees can be climbed. Collision on the others does not match
+- Only the grove and glade trees can be climbed. Collision on the others does not match
   their tapered trunks.
+- A vine can cross close to the camera for a moment as the creature passes it.
+- In a big swing while climbing the vine, the paws can sit up to 6 cm off their grip.
 - Hanging under branches is 3C. Climbing straight up still stops beneath one.
 - Tree crowns have no collision, so the camera can pass through leaves.
 
 ## Next
 1. Phone numbers still needed: fps, worst frame time and heat after 10 minutes.
-2. Approve 3B on the phone, and decide whether to fix the trunk leap flip.
+2. Approve Stage 4 on the phone, and decide whether to fix the trunk leap flip.
 3. 3C, under branches: hang, move upside down, pull up, drop to a lower branch.
-4. Gliding. Later: a faster gallop, perhaps 15 to 25 m/s, which needs a bigger world.
+4. Later: a faster gallop, perhaps 15 to 25 m/s, which needs a bigger world.

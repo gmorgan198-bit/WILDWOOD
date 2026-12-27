@@ -21,7 +21,9 @@ export class PlayerInput {
   private jumpHeld = false;
   private jumpPressed = false;
   private actionPressed = false;
+  private actionHeld = false;
   private crouchPressed = false;
+  private crouchHeld = false;
   private sprinting = false;
 
   constructor(private readonly elements: ControlElements, private readonly preferences: Preferences) {
@@ -29,8 +31,8 @@ export class PlayerInput {
     this.look = new TouchLook(elements.view);
     onPress(elements.jump, () => { this.jumpHeld = true; this.jumpPressed = true; }, () => { this.jumpHeld = false; });
     onPress(elements.sprint, () => this.setSprint(!this.sprinting));
-    onPress(elements.action, () => { this.actionPressed = true; });
-    onPress(elements.crouch, () => { this.crouchPressed = true; });
+    onPress(elements.action, () => { this.actionPressed = this.actionHeld = true; }, () => { this.actionHeld = false; });
+    onPress(elements.crouch, () => { this.crouchPressed = this.crouchHeld = true; }, () => { this.crouchHeld = false; });
   }
 
   /** Intent for one physics step, relative to where the camera faces. */
@@ -49,6 +51,8 @@ export class PlayerInput {
       jumpPressed: this.jumpPressed,
       actionPressed,
       crouchPressed: this.crouchPressed,
+      actionHeld: this.actionHeld,
+      crouchHeld: this.crouchHeld,
       stickX: x,
       stickY: y,
       viewYaw: cameraYaw,
@@ -75,13 +79,18 @@ export class PlayerInput {
   offerAction(label: string | null): void {
     const { action } = this.elements;
     if (action.hidden !== (label === null)) action.hidden = label === null;
-    if (label !== null && action.textContent !== label) action.textContent = label;
+    if (label === null || action.textContent === label) return;
+    action.textContent = label;
+    // A press that grabbed a vine doesn't go on to climb it.
+    this.actionHeld = false;
   }
 
-  /** Shows the crouch button, lit while crouched, or hides it. */
-  offerCrouch(shown: boolean, on: boolean): void {
+  /** Shows the crouch button with a label, lit while crouched, or hides it. */
+  offerCrouch(label: string | null, on: boolean): void {
     const { crouch } = this.elements;
-    if (crouch.hidden === shown) crouch.hidden = !shown;
+    if (crouch.hidden !== (label === null)) crouch.hidden = label === null;
+    if (label === null) this.crouchHeld = false;
+    else if (crouch.textContent !== label) crouch.textContent = label;
     if (crouch.classList.contains('on') === on) return;
     crouch.classList.toggle('on', on);
     crouch.setAttribute('aria-pressed', String(on));

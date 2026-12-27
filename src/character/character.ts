@@ -1,5 +1,6 @@
 import { Quaternion, Vector3 } from 'three';
 import type { Limb } from '../world/limb';
+import type { Vine } from '../world/vine';
 import type { ClimbPhase } from './climber';
 import type { TreeMove } from './treeMove';
 import type { CharacterMovement } from './characterMovement';
@@ -13,6 +14,8 @@ export interface CharacterView {
   readonly root: Vector3;
   readonly attitude: Quaternion;
   readonly climb: ClimbView;
+  readonly glide: GlideView;
+  readonly swing: SwingView;
   yaw: number;
   yawRate: number;
   speed: number;
@@ -25,6 +28,32 @@ export interface CharacterView {
   launchProgress: number;
   airProgress: number;
   landingIn: number;
+}
+
+/** Membranes and flight. All 0..1 unless noted. */
+export interface GlideView {
+  active: boolean;
+  open: number;
+  /** Radians the membranes meet the air at. */
+  attack: number;
+  /** Radians of lean to the right, and the tail's push, -1..1. */
+  bank: number;
+  rudder: number;
+  landing: number;
+  dive: number;
+  /** Lift in body weights. */
+  load: number;
+}
+
+/** Holding a vine. */
+export interface SwingView {
+  vine: Vine | null;
+  /** Distance from the top of the vine to the paws. */
+  hands: number;
+  /** Speed the way it is facing. */
+  forward: number;
+  /** How far between two steps this moment is, for drawing the vine. */
+  alpha: number;
 }
 
 /** The part of the view that only matters on a tree. */
@@ -53,6 +82,8 @@ export class CharacterInterpolator {
     verticalSpeed: 0, grounded: false, state: 'fall', landingImpact: 0, landings: 0,
     launchProgress: 0, airProgress: 0, landingIn: 0, root: new Vector3(), attitude: new Quaternion(),
     climb: { phase: 'off', limb: null, progress: 0, forward: 0, left: 0, onBranch: false, headFirst: false, crouched: false, narrow: 0, move: null },
+    glide: { active: false, open: 0, attack: 0, bank: 0, rudder: 0, landing: 0, dive: 0, load: 0 },
+    swing: { vine: null, hands: 0, forward: 0, alpha: 0 },
   };
   private readonly previous = new Vector3();
   private readonly previousRoot = new Vector3();
@@ -89,6 +120,20 @@ export class CharacterInterpolator {
     climb.headFirst = climber.active && climber.headFirst;
     climb.crouched = branch.crouched;
     climb.narrow = branch.active ? branch.narrow : 0;
+    const { glider, swinger } = movement;
+    const { glide, swing } = view;
+    glide.active = glider.active;
+    glide.open = glider.open;
+    glide.attack = glider.attack;
+    glide.bank = glider.bank;
+    glide.rudder = glider.rudder;
+    glide.landing = glider.landing;
+    glide.dive = glider.dive;
+    glide.load = glider.load;
+    swing.vine = swinger.vine;
+    swing.hands = swinger.hands;
+    swing.forward = swinger.active ? swinger.forwardSpeed : 0;
+    swing.alpha = alpha;
     const turn = movement.yaw - this.previousYaw;
     view.yaw = this.previousYaw + Math.atan2(Math.sin(turn), Math.cos(turn)) * alpha;
     view.groundNormal.copy(movement.groundNormal);

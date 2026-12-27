@@ -1,20 +1,28 @@
 import { MathUtils, Quaternion, Vector3 } from 'three';
 import { branchConfig } from '../data/branches';
 import { climbingConfig } from '../data/climbing';
+import { glidingConfig } from '../data/gliding';
 import { movementConfig as config } from '../data/movement';
+import { swingingConfig } from '../data/swinging';
 import type { PhysicsWorld } from '../physics/physicsWorld';
 import { LimbIndex } from '../world/limbIndex';
+import type { Vine } from '../world/vine';
 import { BodyCollider } from './bodyCollider';
 import { aimAtBranch } from './branchAim';
 import { type BranchExit, type BranchIntent, BranchWalker } from './branchWalker';
 import { Climber, type ClimbExit } from './climber';
+import { Glider } from './glider';
 import { type GroundReading, GroundSensor } from './groundSensor';
 import { type MovementState, nextState } from './movementState';
+import { Swinger } from './swinger';
 import type { TreeMoveKind } from './treeMove';
 
 /** What the player wants, already turned into world directions. */
 export interface MoveIntent extends BranchIntent {
   jumpHeld: boolean;
+  /** The Crouch and action buttons held down: dive, and up or down a vine. */
+  crouchHeld?: boolean;
+  actionHeld?: boolean;
 }
 
 const UP = new Vector3(0, 1, 0);
@@ -34,6 +42,8 @@ const MOVE_STATE: Record<TreeMoveKind, MovementState> = {
   flip: 'turn', turn: 'turn', pullUp: 'pullUp', stepDown: 'pullUp', settle: 'land', dropOff: 'dismount',
 };
 
+/** Radius of the look ahead before the membranes open. */
+const CLEAR = 0.16;
 const LAUNCH_SPEED = Math.sqrt(2 * config.jump.riseGravity * config.jump.height);
 
 /** Character physics at a fixed step. Knows nothing about input devices or models. */
@@ -54,6 +64,8 @@ export class CharacterMovement {
   readonly root = new Vector3();
   readonly climber: Climber;
   readonly branch: BranchWalker;
+  readonly glider: Glider;
+  readonly swinger: Swinger;
   /** True when the Climb button would do something. */
   canClimb = false;
 
@@ -84,13 +96,24 @@ export class CharacterMovement {
   /** Only off a branch: a leap off a trunk is approved as it is, and can still flip there. */
   private offBranch = false;
   private readonly centre = new Vector3();
+  private readonly path = new Vector3();
+  /** Folded by hand, or by hitting something. Counts down after a crash. */
+  private folded = false;
+  private crashed = 0;
+  /** Fresh off a vine it opens sooner, on the way up. */
+  private offVine = false;
 
-  constructor(private readonly physics: PhysicsWorld, spawn: Vector3, private readonly limbs = new LimbIndex([])) {
+  constructor(
+    private readonly physics: PhysicsWorld, spawn: Vector3,
+    private readonly limbs = new LimbIndex([]), private readonly vines: readonly Vine[] = [],
+  ) {
     this.branch = new BranchWalker(physics, limbs);
     this.climber = new Climber(physics, limbs, (junction, climber) =>
       this.branch.mount(junction, climber, climber.velocity, climber.headFirst));
     this.sensor = new GroundSensor(physics);
     this.body = new BodyCollider(physics);
+    this.glider = new Glider(physics, limbs);
+    this.swinger = new Swinger(vines, this.body);
     this.spawn.copy(spawn);
     this.position.copy(spawn);
   }
@@ -125,19 +148,137 @@ export class CharacterMovement {
     this.updateTimers(intent, dt);
     this.climber.tick(dt);
     this.branch.tick(dt);
-    if (!this.onTree) this.tryClimb(intent);
+    this.glider.tick(dt);
+    this.swinger.tick(dt);
+    if (!this.onTree && !this.swinger.active) {
+      this.tryClimb(intent);
+      if (!this.onTree) this.tryVine(intent);
+    }
     if (this.climber.active) this.stepClimb(intent, dt);
     else if (this.branch.active) this.stepBranch(intent, dt);
+    else if (this.swinger.active) this.stepSwing(intent, dt);
     else this.stepUpright(intent, dt);
+    for (const vine of this.vines) vine.step(dt);
+  }
+
+  // ------------------------------------------------------------ vines and gliding
+
+  private tryVine(intent: MoveIntent): void {
+    const { swinger, centre } = this;
+    if (this.grounded || this.vines.length === 0) {
+      swinger.forget();
+      return;
+    }
+    centre.copy(this.position).addScaledVector(UP, bodyHeight);
+    if (!swinger.look(centre, this.velocity, this.attitude, this.yaw, intent.actionPressed)) return;
+    this.glider.stop();
+    this.holdTree();
+    this.leaping = false;
+  }
+
+  private stepSwing(intent: MoveIntent, dt: number): void {
+    const { swinger } = this;
+    const facing = this.yaw;
+    const letGo = swinger.step({
+      x: intent.x, z: intent.z, jumpPressed: intent.jumpPressed,
+      upHeld: intent.actionHeld === true, downHeld: intent.crouchHeld === true,
+    }, dt);
+    this.attitude.copy(swinger.attitude);
+    this.position.copy(swinger.centre).addScaledVector(UP, -bodyHeight);
+    this.velocity.copy(swinger.velocity);
+    this.yaw = wrap(swinger.facing);
+    this.yawRate = angleBetween(facing, this.yaw) / dt;
+    this.state = 'swing';
+    if (letGo) {
+      // Leaves with exactly the speed it had.
+      this.startFall(swingingConfig.release);
+      this.offVine = true;
+      this.leaping = true;
+      this.stepUpright({ ...intent, jumpPressed: false }, dt);
+      return;
+    }
+    this.placeRoot();
+  }
+
+  /** Off something and into the air, turning level from however it was held. */
+  private startFall(seconds: number): void {
+    this.offBranch = true;
+    this.leftAttitude.copy(this.attitude);
+    this.righting = 0;
+    this.rightingTime = seconds;
+    this.airTime = 0;
+    this.sinceJumpPressed = 1;
+    this.jumpCut = false;
+    this.fullLeap = true;
+    this.folded = false;
+  }
+
+  /** Opens and folds the membranes. */
+  private chooseGlide(intent: MoveIntent, dt: number): void {
+    const { glider } = this;
+    const { open, land } = glidingConfig;
+    this.crashed = Math.max(0, this.crashed - dt);
+    if (this.grounded) {
+      this.folded = this.offVine = false;
+      if (glider.active) glider.stop();
+      return;
+    }
+    if (glider.active) {
+      const touching = glider.contactIn < land.fold && this.landingIn < 0.2;
+      if (!intent.jumpPressed && !touching && this.crashed === 0) return;
+      this.folded = intent.jumpPressed;
+      glider.stop();
+      this.startFall(0.25);
+      this.airProgress = 0;
+      return;
+    }
+    if (this.crashed > 0 || this.aimed) return;
+    const { x, y, z } = this.position;
+    const height = y - (this.physics.floorBelow(x, y + 0.3, z, 12) ?? -Infinity);
+    const byHand = intent.jumpPressed && this.airTime > 0.15 && height > open.byHand;
+    const going = Math.hypot(intent.x, intent.z) > open.push || this.horizontalSpeed > open.speed;
+    const ready = !this.folded && going && height > open.height && this.landingIn > open.landingIn
+      && this.velocity.y < (this.offVine ? 4 : open.rising) && (this.offBranch || this.righting >= 0.6)
+      && this.clearAhead(open.landingIn);
+    if (!byHand && !ready) return;
+    this.sinceJumpPressed = 1;
+    this.folded = this.offVine = false;
+    this.righting = 1;
+    glider.start(this.attitude);
+  }
+
+  /** Whether the jump it is on meets nothing for this long, so there is time to open. */
+  private clearAhead(time: number): boolean {
+    const { centre, path, velocity } = this;
+    centre.copy(this.position).addScaledVector(UP, bodyHeight);
+    path.copy(velocity).multiplyScalar(time);
+    path.y -= config.jump.fallGravity * time * time * 0.5;
+    const distance = path.length();
+    return distance < 0.01 || this.physics.castSphere(centre, path.divideScalar(distance), CLEAR, distance) === null;
+  }
+
+  private glide(intent: MoveIntent, dt: number): void {
+    const { glider, swinger, velocity } = this;
+    this.centre.copy(this.position).addScaledVector(UP, bodyHeight);
+    const heavy = velocity.y > 0 ? config.jump.riseGravity : config.jump.fallGravity;
+    this.yaw = glider.fly(this.centre, velocity, this.yaw,
+      { x: intent.x, z: intent.z, diveHeld: intent.crouchHeld === true }, heavy, swinger.reaching ? swinger.target : null, dt);
+    this.yawRate = approach(this.yawRate, glider.yawRate, 30 * dt);
+    this.attitude.copy(glider.attitude);
   }
 
   private stepUpright(intent: MoveIntent, dt: number): void {
     if (this.grounded) this.steerOnGround(intent, dt);
-    else this.steerInAir(intent, dt);
-    this.updateJump(intent, dt);
-    if (!this.grounded) this.applyGravity(intent, dt);
+    else if (!this.glider.active) this.steerInAir(intent, dt);
+    if (!this.glider.active) this.updateJump(intent, dt);
+    this.chooseGlide(intent, dt);
+    if (this.glider.active) this.glide(intent, dt);
+    else if (!this.grounded) this.applyGravity(intent, dt);
+    const speed = this.velocity.length();
     this.move(dt);
+    if (this.glider.active && speed - this.velocity.length() > glidingConfig.crash.speed) this.crashed = glidingConfig.crash.pause;
     if (this.branch.active) {
+      this.glider.stop();
       this.state = 'land';
       this.placeRoot();
       return;
@@ -151,6 +292,11 @@ export class CharacterMovement {
       verticalSpeed: this.velocity.y,
       timeSinceLanding: this.sinceLanding,
     });
+    if (this.glider.active && !this.grounded) {
+      this.state = this.glider.landing > 0.5 ? 'flare' : this.glider.dive > 0.5 ? 'dive' : 'glide';
+      this.placeRoot();
+      return;
+    }
     this.rightBody(dt);
   }
 
@@ -172,6 +318,9 @@ export class CharacterMovement {
 
   /** Clears everything that only means something off a tree. */
   private holdTree(): void {
+    this.glider.stop();
+    this.folded = this.offVine = false;
+    this.crashed = 0;
     this.grounded = false;
     this.canClimb = false;
     this.aimed = false;
@@ -304,7 +453,7 @@ export class CharacterMovement {
 
   private placeRoot(): void {
     this.root.copy(this.position);
-    if (this.righting >= 1 && !this.onTree) return;
+    if (this.righting >= 1 && !this.onTree && !this.swinger.active && !this.glider.active) return;
     this.root.addScaledVector(UP, bodyHeight).sub(this.centre.copy(UP).applyQuaternion(this.attitude).multiplyScalar(bodyHeight));
   }
 
@@ -505,6 +654,10 @@ export class CharacterMovement {
   }
 
   private touchDown(ground: GroundReading): void {
+    if (this.glider.active) {
+      this.glider.stop();
+      this.startFall(0.25);
+    }
     this.landingImpact = -this.velocity.y;
     this.landings++;
     this.sinceLanding = 0;

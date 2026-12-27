@@ -82,7 +82,18 @@ export const creatureConfig = {
   },
   tailGuard: { clear: 0.032, rate: 18, fastest: 2, outward: 1.5 },
   /** How fast clip weights move to their targets, per second. */
-  blendRate: { ground: 9, launch: 34, air: 20 },
+  blendRate: { ground: 9, launch: 34, air: 20, glide: 11 },
+  /** Speed that swings the legs right through, and how fast they follow. */
+  swing: {
+    kickSpeed: 2.4, kickRate: 5,
+    /** The belly hangs this far clear of the vine. */
+    clear: 0.12,
+    closeSeconds: 0.14,
+    /** Climbing the vine: how far a paw is left behind before it moves, and that move. */
+    regrip: 0.06, stepSeconds: 0.12, stepLift: 0.04,
+  },
+  /** Limbs warp the membranes in a bank, and the tail leans over to steer. */
+  glide: { warp: 0.16, tailSide: 0.13, tailLift: 0.05, fork: 0.42 },
   /** Gallop phase where the forepaws touch down, so running landings flow on. */
   landingStride: 0.45,
 
@@ -98,10 +109,12 @@ export const creatureConfig = {
   blink: { everySeconds: [2.2, 6], closedRadians: 1.28, seconds: 0.17 },
 
   membrane: {
-    /** 0 folded, 1 fully spread. Gliding will use 1. */
-    spread: { ground: 0, rise: 0.4, fall: 0.62 },
+    /** 0 folded, 1 fully spread, which is gliding. */
+    spread: { ground: 0, rise: 0.4, fall: 0.62, swing: 0.14 },
     /** Folds away faster than it opens. */
     rate: { open: 9, fold: 24 },
+    /** Hollow of the skin: at rest, per body weight of lift, and when braking. */
+    hollow: { still: 0.02, perLoad: 0.032, braking: 0.045 },
     translucency: 0.45,
     colours: { bark: 0x5d5044, umber: 0x382e28, russet: 0xc4683a, vein: 0x7a3520, amber: 0xb8772a },
   },

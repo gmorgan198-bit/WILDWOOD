@@ -142,7 +142,7 @@ export class BranchWalker {
       this.enter(limb);
       const low = MathUtils.clamp((-above - 0.05) / below, 0, 1);
       const time = seconds + scrabble * Math.max(low, side / (radius + beside) - 0.4);
-      const place = MathUtils.clamp(along + way * speedKept * time * 0.45 * (1 - low * 0.75), this.nearEnd(facing), this.farEnd(facing));
+      const place = MathUtils.clamp(along + way * speedKept * time * 0.45 * (1 - low * 0.75), this.nearEnd(facing), this.tipEnd(facing));
       const speed = Math.min(Math.abs(way) * speedKept * (1 - low), this.safeSpeed(place, facing));
       // From beside the branch it scrambles out and over; from above it sinks a little.
       const bulge = beyond.multiplyScalar(low * 0.1).setY(-0.02 + low * 0.08);

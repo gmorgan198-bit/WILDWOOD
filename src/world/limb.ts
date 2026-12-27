@@ -43,7 +43,7 @@ export class Limb {
     this.spacing = this.length / count;
     this.climbEnd = this.length * data.climbTo;
     this.samples = Array.from({ length: count + 1 }, (_, i) => {
-      const at = curve.getUtoTmapping(i / count, i * this.spacing);
+      const at = Math.min(curve.getUtoTmapping(i / count, Math.min(i * this.spacing, this.length)), 1);
       const along = at * (data.points.length - 1);
       const k = Math.min(Math.floor(along), data.points.length - 2);
       const radius = MathUtils.lerp(data.points[k]?.[3] ?? 0, data.points[k + 1]?.[3] ?? 0, along - k);
