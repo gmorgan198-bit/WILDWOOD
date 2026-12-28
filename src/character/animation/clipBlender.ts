@@ -129,7 +129,13 @@ export class ClipBlender {
     const ending = MathUtils.smoothstep(progress, 0.7, 1);
     const still = climb.crouched ? 'lurk' : 'idle';
     switch (move?.kind) {
-      case 'flip': wanted.cling = 1; return;
+      case 'flip': case 'reachUnder': case 'swingUnder': wanted.cling = 1; return;
+      case 'swingUp': {
+        const up = MathUtils.smoothstep(progress, 0.55, 1);
+        wanted.cling = 1 - up;
+        this.rest(wanted, up, narrow, still);
+        return;
+      }
       case 'turn': {
         const rear = Math.sin(Math.PI * progress) * (climb.crouched ? 0.45 : 1);
         wanted.pivot = rear;

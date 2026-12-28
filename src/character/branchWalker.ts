@@ -7,6 +7,7 @@ import { type Limb, type LimbPoint, limbPoint } from '../world/limb';
 import type { Junction, LimbIndex } from '../world/limbIndex';
 import type { ClimbIntent } from './climber';
 import { glide, type Pose, pose, spin, type TreeMove } from './treeMove';
+import { moveClear, swingRound } from './underClimber';
 
 /** What the player wants on a branch: a direction in the world, as on the ground. */
 export interface BranchIntent extends ClimbIntent {
@@ -16,7 +17,7 @@ export interface BranchIntent extends ClimbIntent {
 }
 
 export type BranchPhase = 'off' | 'hold' | 'windUp' | 'move';
-export type BranchExit = 'leap' | 'drop' | 'trunk';
+export type BranchExit = 'leap' | 'drop' | 'trunk' | 'under';
 
 const UP = new Vector3(0, 1, 0);
 const HEIGHT = climbingConfig.bodyHeight;
@@ -66,7 +67,11 @@ export class BranchWalker {
   private readonly last = new Vector3();
   private readonly basis = new Matrix4();
 
-  constructor(private readonly physics: PhysicsWorld, private readonly limbs: LimbIndex) {}
+  /** @param getUnder tries to swing beneath the branch, to the side asked for. False if there is no clear way. */
+  constructor(
+    private readonly physics: PhysicsWorld, private readonly limbs: LimbIndex,
+    private readonly getUnder: (limb: Limb, junction: Junction | null, along: number, facing: 1 | -1, side: number) => boolean = () => false,
+  ) {}
 
   get active(): boolean {
     return this.phase !== 'off';
@@ -112,6 +117,22 @@ export class BranchWalker {
         return glide(down ? 'stepDown' : 'pullUp', junction.branch, seconds, from, to, { velocity, bulge, turning: down ? [0, 0.9] : [0.04, 0.86] });
       });
       if (this.pathClear()) return true;
+    }
+    this.release('drop');
+    this.sinceReleased = 9;
+    return false;
+  }
+
+  /** From underneath, or part of the way round it, up onto the top. Does nothing if there is no clear way. */
+  rise(limb: Limb, along: number, facing: 1 | -1, round: number, intentSide: number): boolean {
+    this.enter(limb);
+    const to = this.clearPlace(along, facing);
+    const first = Math.abs(round) > 0.2 ? Math.sign(round) : intentSide < 0 ? -1 : 1;
+    for (const way of [first, -first]) {
+      const move = swingRound('swingUp', limb, facing, { along, round }, { along: to, round: way * Math.PI });
+      if (!moveClear(this.limbs, move, [limb])) continue;
+      this.begin(to, facing, 0, () => move);
+      return true;
     }
     this.release('drop');
     this.sinceReleased = 9;
@@ -243,6 +264,11 @@ export class BranchWalker {
     if (intent.crouchPressed) this.crouched = !this.crouched;
     if (intent.actionPressed) {
       if (this.atTrunk) return 'trunk';
+      if (this.crouched) {
+        this.forward.copy((this.limb as Limb).at(this.along, this.here).axis);
+        const side = this.left.crossVectors(UP, this.forward).normalize().dot(this.push.set(intent.x, 0, intent.z));
+        if (this.getUnder(this.limb as Limb, this.junction, this.along, this.facing, Math.abs(side) > 0.3 ? side : 0)) return 'under';
+      }
       this.dropOff(intent);
       return null;
     }

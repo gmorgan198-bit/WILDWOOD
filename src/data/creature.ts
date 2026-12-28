@@ -75,6 +75,11 @@ export const creatureConfig = {
       settle: { lag: [0.07, 0.07], lift: 0.01, fore: [[0, 0.34, 1]], hind: [[0.08, 0.6, 1]] },
       /** A landing that has to scramble along: one bound on the way. */
       scramble: { lag: [0.05, 0.05], lift: 0.03, fore: [[0, 0.24, 0.32], [0.34, 0.76, 1]], hind: [[0.14, 0.44, 0.54], [0.56, 0.94, 1]] },
+      /** Hands go out along the underside first, then the hind paws leave the trunk. */
+      reachUnder: { lag: [0.1, 0.12], lift: 0.05, fore: [[0.04, 0.36, 0.6], [0.5, 0.78, 1]], hind: [[0.3, 0.54, 0.75], [0.68, 0.88, 1]] },
+      /** Round the branch: two holds each on the way. */
+      swingUnder: { lag: [0.06, 0.06], lift: 0.04, fore: [[0.05, 0.3, 0.5], [0.47, 0.73, 1]], hind: [[0.16, 0.43, 0.58], [0.66, 0.93, 1]] },
+      swingUp: { lag: [0.06, 0.06], lift: 0.04, fore: [[0.05, 0.3, 0.5], [0.47, 0.73, 1]], hind: [[0.16, 0.43, 0.58], [0.66, 0.93, 1]] },
       dropOff: { lag: [0, 0], lift: 0, fore: [], hind: [] },
     },
     /** Progress through dropping off when the paws let go. */

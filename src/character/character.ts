@@ -5,6 +5,7 @@ import type { ClimbPhase } from './climber';
 import type { TreeMove } from './treeMove';
 import type { CharacterMovement } from './characterMovement';
 import type { MovementState } from './movementState';
+import { howFarBelow } from './underClimber';
 
 /** What rendering is allowed to see: one smooth moment between two steps. */
 export interface CharacterView {
@@ -92,6 +93,10 @@ export interface ClimbView {
   crouched: boolean;
   /** 1 on a branch thin enough to need balancing. */
   narrow: number;
+  /** 1 hanging upside down beneath a branch, 0 anywhere else. */
+  below: number;
+  /** Just came out from the trunk and is still going, so the camera should come round behind. */
+  comingRound: boolean;
   /** The planned move under way in the `move` phase. */
   move: TreeMove | null;
 }
@@ -102,7 +107,7 @@ export class CharacterInterpolator {
     position: new Vector3(), groundNormal: new Vector3(0, 1, 0), yaw: 0, yawRate: 0, speed: 0,
     verticalSpeed: 0, grounded: false, state: 'fall', landingImpact: 0, landings: 0,
     launchProgress: 0, airProgress: 0, landingIn: 0, root: new Vector3(), attitude: new Quaternion(),
-    climb: { phase: 'off', limb: null, progress: 0, forward: 0, left: 0, onBranch: false, headFirst: false, crouched: false, narrow: 0, move: null },
+    climb: { phase: 'off', limb: null, progress: 0, forward: 0, left: 0, onBranch: false, headFirst: false, crouched: false, narrow: 0, below: 0, comingRound: false, move: null },
     glide: { active: false, open: 0, attack: 0, bank: 0, rudder: 0, landing: 0, dive: 0, load: 0 },
     swing: { vine: null, hands: 0, forward: 0, alpha: 0, coming: null, stretch: 0, reach: 0 },
     swim: { active: false, surface: 0, wading: 0, under: 0, stroke: 0, effort: 0, splashes: 0, splashSpeed: 0 },
@@ -129,8 +134,8 @@ export class CharacterInterpolator {
     view.position.lerpVectors(this.previous, movement.position, alpha);
     view.root.lerpVectors(this.previousRoot, movement.root, alpha);
     view.attitude.slerpQuaternions(this.previousAttitude, movement.attitude, alpha);
-    const { branch } = movement;
-    const climber = movement.rock.active ? movement.rock : movement.climber;
+    const { branch, under } = movement;
+    const climber = under.active ? under : movement.rock.active ? movement.rock : movement.climber;
     const { climb } = view;
     const held = branch.active ? branch : climber;
     climb.phase = held.phase;
@@ -140,7 +145,9 @@ export class CharacterInterpolator {
     climb.left = branch.active ? 0 : climber.leftSpeed;
     climb.move = held.move;
     climb.onBranch = branch.active;
-    climb.headFirst = climber.active && climber.headFirst;
+    climb.headFirst = climber !== under && climber.active && (climber as typeof movement.climber).headFirst;
+    climb.below = under.active || branch.move?.kind === 'swingUp' ? howFarBelow(climb.move, climb.progress, view.attitude) : 0;
+    climb.comingRound = under.carried;
     climb.crouched = branch.crouched;
     climb.narrow = branch.active ? branch.narrow : 0;
     const { glider, swinger, swimmer } = movement;
