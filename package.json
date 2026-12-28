@@ -11,7 +11,7 @@
     "typecheck": "tsc --noEmit",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --host",
-    "check:movement": "node scripts/check-movement.mjs && node scripts/check-air.mjs && node scripts/check-water.mjs && node scripts/check-controls.mjs && node scripts/check-forest.mjs && node scripts/check-canopy.mjs && node scripts/check-trees.mjs && node scripts/check-rock.mjs && node scripts/check-wildlife.mjs && node scripts/check-daylight.mjs"
+    "check:movement": "node scripts/check-movement.mjs && node scripts/check-air.mjs && node scripts/check-water.mjs && node scripts/check-controls.mjs && node scripts/check-forest.mjs && node scripts/check-canopy.mjs && node scripts/check-trees.mjs && node scripts/check-rock.mjs && node scripts/check-under.mjs && node scripts/check-wildlife.mjs && node scripts/check-daylight.mjs"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "^0.21.0",

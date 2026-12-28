@@ -2,6 +2,7 @@ import { MathUtils, PerspectiveCamera, Vector3 } from 'three';
 import type { CharacterView } from '../character/character';
 import type { Preferences } from '../core/preferences';
 import { cameraSettings as settings } from '../data/settings';
+import { underConfig } from '../data/under';
 import type { LookIntent } from '../input/touchLook';
 import type { PhysicsWorld } from '../physics/physicsWorld';
 
@@ -16,12 +17,16 @@ export class FollowCamera {
   private readonly focus = new Vector3();
   private readonly backwards = new Vector3();
   private started = false;
+  /** 0..1 how far it has gone down to look at something hanging under a branch. */
+  private below = 0;
 
   constructor(private readonly physics: PhysicsWorld, private readonly preferences: Preferences) {
     this.distance = preferences.cameraDistance;
   }
 
   update(look: LookIntent, subject: CharacterView, seconds: number): void {
+    this.below = MathUtils.damp(this.below, subject.climb.below, underConfig.camera.rate, seconds);
+    if (this.below < 0.001) this.below = 0;
     this.turn(look, subject, seconds);
     this.follow(subject, seconds);
     this.place(look, subject, seconds);
@@ -39,6 +44,11 @@ export class FollowCamera {
     this.sinceTouched = look.dragX || look.dragY ? 0 : this.sinceTouched + seconds;
 
     if (!this.preferences.autoFollow || this.sinceTouched < settings.followDelay) return;
+    if (subject.climb.comingRound) {
+      const off = Math.atan2(Math.sin(subject.yaw - this.yaw), Math.cos(subject.yaw - this.yaw));
+      this.yaw += MathUtils.clamp(off * 2, -1, 1) * underConfig.camera.comeRound * seconds;
+      return;
+    }
     const climbing = subject.climb.phase !== 'off';
     if (subject.speed < (climbing ? 0.1 : 0.5)) return;
     // Drifts behind the character. sin() means running at the camera leaves it alone.
@@ -49,7 +59,7 @@ export class FollowCamera {
 
   private follow(subject: CharacterView, seconds: number): void {
     const { x, y, z } = subject.position;
-    const height = y + settings.focusHeight;
+    const height = y + settings.focusHeight - this.below * underConfig.camera.lower;
     if (!this.started) {
       this.focus.set(x, height, z);
       this.started = true;
@@ -66,8 +76,9 @@ export class FollowCamera {
     preferences.cameraDistance = MathUtils.clamp(
       preferences.cameraDistance / look.pinch, settings.minDistance, settings.maxDistance);
 
-    const flat = Math.cos(this.pitch);
-    this.backwards.set(-Math.sin(this.yaw) * flat, Math.sin(this.pitch), -Math.cos(this.yaw) * flat);
+    const pitch = this.pitch - this.below * underConfig.camera.pitch;
+    const flat = Math.cos(pitch);
+    this.backwards.set(-Math.sin(this.yaw) * flat, Math.sin(pitch), -Math.cos(this.yaw) * flat);
     const wanted = preferences.cameraDistance;
     const clear = this.physics.castSphere(this.focus, this.backwards, settings.collisionRadius, wanted) ?? wanted;
     // Jumps in at once so nothing blocks the view, then eases back out.

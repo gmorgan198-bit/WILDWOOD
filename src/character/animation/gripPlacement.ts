@@ -251,9 +251,10 @@ export class GripPlacement {
       const u = MathUtils.clamp((progress - start - lag) / (end - start), 0, 1);
       move.at(at, this.frame);
       const { fore, hind, narrow: pinch } = branch.stand;
-      const [out, ahead] = move.kind === 'flip' ? (paw.hind ? branch.cling.hind : branch.cling.fore) : paw.hind ? hind : fore;
+      const clinging = move.kind === 'flip' || move.kind === 'reachUnder' || move.kind === 'swingUnder' || (move.kind === 'swingUp' && at < 1);
+      const [out, ahead] = clinging ? (paw.hind ? branch.cling.hind : branch.cling.fore) : paw.hind ? hind : fore;
       const side = paw.side === 0 ? 1 : -1;
-      paw.hold.set(side * (out - (move.kind === 'flip' ? 0 : pinch * narrow)), -BODY_HEIGHT, ahead)
+      paw.hold.set(side * (out - (clinging ? 0 : pinch * narrow)), -BODY_HEIGHT, ahead)
         .applyQuaternion(this.frame.attitude).add(this.frame.centre);
       move.limb.surface(paw.hold, this.bark, this.out);
       paw.hold.copy(this.bark).addScaledVector(this.out, PAD_HEIGHT);

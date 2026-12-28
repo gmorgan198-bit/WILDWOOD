@@ -1,7 +1,8 @@
 import { MathUtils, Quaternion, Vector3 } from 'three';
 import type { Limb } from '../world/limb';
 
-export type TreeMoveKind = 'flip' | 'turn' | 'pullUp' | 'stepDown' | 'settle' | 'dropOff';
+export type TreeMoveKind = 'flip' | 'turn' | 'pullUp' | 'stepDown' | 'settle' | 'dropOff'
+  | 'reachUnder' | 'swingUnder' | 'swingUp';
 
 /** The middle of the body and how it is turned. */
 export interface Pose {

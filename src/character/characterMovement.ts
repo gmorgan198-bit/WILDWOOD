@@ -1,6 +1,7 @@
 import { MathUtils, Quaternion, Vector3 } from 'three';
 import { branchConfig } from '../data/branches';
 import { climbingConfig } from '../data/climbing';
+import { underConfig } from '../data/under';
 import { glidingConfig } from '../data/gliding';
 import { movementConfig as config } from '../data/movement';
 import { swimmingConfig } from '../data/swimming';
@@ -20,6 +21,7 @@ import { RockClimber } from './rockClimber';
 import { Swimmer } from './swimmer';
 import { Swinger } from './swinger';
 import type { TreeMoveKind } from './treeMove';
+import { UnderClimber } from './underClimber';
 
 /** What the player wants, already turned into world directions. */
 export interface MoveIntent extends BranchIntent {
@@ -46,6 +48,7 @@ const { bodyHeight } = climbingConfig;
 
 const MOVE_STATE: Record<TreeMoveKind, MovementState> = {
   flip: 'turn', turn: 'turn', pullUp: 'pullUp', stepDown: 'pullUp', settle: 'land', dropOff: 'dismount',
+  reachUnder: 'pullUp', swingUnder: 'pullUp', swingUp: 'pullUp',
 };
 
 /** Radius of the look ahead before the membranes open. */
@@ -71,6 +74,7 @@ export class CharacterMovement {
   readonly climber: Climber;
   readonly rock: RockClimber;
   readonly branch: BranchWalker;
+  readonly under: UnderClimber;
   readonly glider: Glider;
   readonly swinger: Swinger;
   readonly swimmer: Swimmer;
@@ -122,9 +126,12 @@ export class CharacterMovement {
     private readonly limbs = new LimbIndex([]), private readonly vines: readonly Vine[] = [],
     private readonly river: River | null = null,
   ) {
-    this.branch = new BranchWalker(physics, limbs);
+    this.under = new UnderClimber(physics, limbs, ({ limb, along, facing, round }) =>
+      limb !== null && this.branch.rise(limb, along, facing, round, 0));
+    this.branch = new BranchWalker(physics, limbs, (...place) => this.under.fromTop(...place));
     this.climber = new Climber(physics, limbs, (junction, climber) =>
-      this.branch.mount(junction, climber, climber.velocity, climber.headFirst));
+      this.branch.mount(junction, climber, climber.velocity, climber.headFirst),
+    (junction, climber) => this.under.fromTrunk(junction, climber, climber.velocity));
     this.rock = new RockClimber(physics);
     this.sensor = new GroundSensor(physics);
     this.body = new BodyCollider(physics);
@@ -139,9 +146,9 @@ export class CharacterMovement {
     return Math.hypot(this.velocity.x, this.velocity.z);
   }
 
-  /** Held by a trunk, a branch or rock. */
+  /** Held by a trunk, a branch or rock, or hanging under a branch. */
   get onTree(): boolean {
-    return this.climber.active || this.branch.active || this.rock.active;
+    return this.climber.active || this.branch.active || this.rock.active || this.under.active;
   }
 
   /** 0..1 through the push before take-off. */
@@ -179,6 +186,7 @@ export class CharacterMovement {
     if (this.climber.active) this.stepClimb(intent, dt);
     else if (this.rock.active) this.stepRock(intent, dt);
     else if (this.branch.active) this.stepBranch(intent, dt);
+    else if (this.under.active) this.stepUnder(intent, dt);
     else if (this.swinger.active) this.stepSwing(intent, dt);
     else if (this.swimmer.active) this.stepSwim(intent, dt);
     else this.stepUpright(intent, dt);
@@ -531,6 +539,10 @@ export class CharacterMovement {
       this.state = 'grab';
       return;
     }
+    if (exit === 'under') {
+      this.state = 'pullUp';
+      return;
+    }
     this.offBranch = true;
     this.leftAttitude.copy(this.attitude);
     this.righting = 0;
@@ -558,6 +570,31 @@ export class CharacterMovement {
     if (helped || pushed) this.yaw = Math.atan2(this.velocity.x, this.velocity.z);
     this.velocity.y = jump.up;
     this.yawRate = 0;
+  }
+
+  private stepUnder(intent: MoveIntent, dt: number): void {
+    const { under } = this;
+    const { junction } = under;
+    const facing = this.yaw;
+    const exit = under.step(intent, dt);
+    this.attitude.copy(under.attitude);
+    this.position.copy(under.centre).addScaledVector(UP, -bodyHeight);
+    this.velocity.copy(under.velocity);
+    // Upright against the trunk there is no level direction to face yet.
+    if (under.move?.kind !== 'reachUnder') this.yaw = under.yaw;
+    this.yawRate = 0;
+    if (exit === 'trunk' && junction) {
+      this.yaw = facing;
+      this.climber.climbFrom(junction.trunk, under.centre, under.velocity, under.attitude, -underConfig.toTrunk.drop);
+      this.state = 'grab';
+    } else if (exit === 'top') this.state = 'pullUp';
+    else if (exit) {
+      this.startFall(underConfig.drop.turn);
+      this.fullLeap = this.leaping = false;
+      this.state = 'fall';
+    } else if (under.move) this.state = MOVE_STATE[under.move.kind];
+    else this.state = under.forwardSpeed === 0 && under.leftSpeed === 0 ? 'cling' : 'climb';
+    this.placeRoot();
   }
 
   private leaveTree(exit: ClimbExit, yaw = this.climber.exitYaw): void {

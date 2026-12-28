@@ -100,7 +100,11 @@ try {
   { const c = onBranch('Oak branch 1', 1);
     offers('on a branch', c, 'Jump / Drop / Crouch');
     play(c, 0.3, { press: 'top' });
-    offers('crouching on a branch', c, 'Jump / Drop / Crouch*');
+    offers('crouching on a branch', c, 'Jump / Under / Crouch*');
+    const hanger = onBranch('Oak branch 1', 1);
+    play(hanger, 0.3, { press: 'top' });
+    play(hanger, 1.5, { press: 'low', until: () => hanger.under.phase === 'hold' });
+    offers('hanging under a branch', hanger, 'Up / Drop / -');
     play(c, 0.3, { press: 'top' });
     does('Crouch switches off again', c.branch.active && !c.branch.crouched, c);
     play(c, 1.5, { press: 'low', until: () => !c.branch.active });

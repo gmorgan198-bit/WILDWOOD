@@ -186,6 +186,8 @@ try {
     const { centre, radius } = trunk.samples[2];
     const c = settled(centre.x + Math.sin(side) * (radius + gap), centre.z + Math.cos(side) * (radius + gap), centre.y + 1);
     c.yaw = side + Math.PI;
+    // Reaching on under a branch came later, and check-under.mjs covers it. Here trunks are climbed as they were approved.
+    c.under.fromTrunk = () => false;
     c.step(still, DT);
     return c;
   };

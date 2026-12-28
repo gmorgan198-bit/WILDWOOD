@@ -2,7 +2,7 @@
 
 ## Status
 Creature rig and Stage 2 (movement): built and deployed, feel approved on the phone.
-Stage 3A (trunks) and 3B (on branches) are approved. 3C (under branches) is parked.
+Stage 3A (trunks) and 3B (on branches) are approved. 3C (under branches) became Stage 7B.
 Stage 4 (gliding and vine swinging) is live and works on the phone. Easier vine catching and a longer glide, from phone
 feedback, are live and waiting for a second look.
 Stage 5 (water and swimming) is live (27 Dec 10:15).
@@ -15,7 +15,8 @@ pollen, dust and fireflies (18:39) and richer colours from a reference photo (18
 is live (27 Dec 19:03), and its look and smoothness are approved on the phone. Day and night, the last
 of 6C, is live (27 Dec 20:33) and its look is approved. Stage 6 is done.
 Stage 7A, climbing rock, is live (27 Dec 21:22).
-Calmer side climbing, asked for after phone testing, is built on the branch and waiting for approval. It is not live.
+Calmer side climbing, asked for after phone testing, is live (28 Dec 19:28).
+Stage 7B, under branches, is built on the branch and waiting for approval. It is not live.
 
 ## Done
 - M1 foundation: Vite, strict TypeScript, three.js, GitHub Pages deploy.
@@ -74,8 +75,15 @@ Calmer side climbing, asked for after phone testing, is built on the branch and 
   or 0.5 with Sprint, not 0.42 and 0.7: 1.3 and 1.8 strides a second. On trees and rock. The sideways parts of
   `approved-moves.json` were recorded again; ground and straight-up scenes came out the same.
 - A fast glide into the side of a branch could carry the body into the bark. Such landings now swing wider.
+- Stage 7B: hang under all 35 climbable branches. Climb up beneath one and keep pushing, or Crouch then Under from on top.
+  Go along, turn round, go round the side and over, Up to pull up, Drop to let go and land feet down.
+- The snap at one treetop is fixed: a branch in the way may only push a climber 0.12 radians round the trunk in a step.
 
 ## Decisions
+- Hanging has its own climber, `src/character/underClimber.ts`, with its numbers in `src/data/under.ts`. Its place is a
+  distance along the branch and an angle round it. The held stick goes on meaning onwards after coming out from a trunk,
+  until it is let go, while the camera comes round. The camera also drops to see under the branch.
+- `approved-moves.json` still plays trunk climbing without reaching under, to prove it is the same. `check-under.mjs` has the rest.
 - Rock has its own climber, `src/character/rockClimber.ts`, beside the tree one. The body follows a smoothed distance to the
   solid rock, felt for in seven places, and the paws reach for the rock itself. Numbers are in `src/data/rocks.ts`.
 - The crag is one function in `src/world/crag.ts`. What is solid is every other point of what is drawn.
@@ -183,8 +191,6 @@ Calmer side climbing, asked for after phone testing, is built on the branch and 
 - By the crag, Ultra draws up to about 2.8 million triangles, against 1.06 million elsewhere. Not tested on the phone.
   `crag` in `qualityLevels` sets how near it is drawn in full. It also adds a moment to the start.
 - Two old stones at the lip of the waterfall jut out past the cliff, which shows now that it can be climbed.
-- Rare snap of about 33 degrees in one frame climbing at one treetop (11.4 m). It was already live, and
-  the random play in the checks only meets it with other seeds. Left alone, as climbing is approved.
 - Starting takes a little longer, as ten reflection pictures are taken instead of two. Not measured on the phone.
 - Reflections do not show the creature or other moving things.
 - There is no breath limit yet, and the creature does not shake itself dry.
@@ -193,15 +199,11 @@ Calmer side climbing, asked for after phone testing, is built on the branch and 
 - The tail can still brush up to 5 cm into bark when climbing down onto a branch.
 - A vine can cross close to the camera for a moment as the creature passes it.
 - In a big swing while climbing the vine, the paws can sit up to 6 cm off their grip.
-- Hanging under branches is 3C. Climbing straight up still stops beneath one.
 
 ## Next
 Roadmap, agreed 27 Dec. Each stage is split into small parts, each approved on its own. Every mechanic so far must keep
 working, and the recorded-movement check runs throughout.
-1. Stage 7, climbing: 7A is live. Then 7B under branches (was 3C).
-   7B plan, shown 27 Dec and waiting for approval: climb from the trunk onto the underside, or swing under from the top with
-   Crouch then Drop. Stick moves along, or round the side and up. Leap pulls up on top. Drop lets go, and lands on a branch
-   below if there is one. On the climbable branches only. Its own code, beside the branch walker.
+1. Stage 7, climbing: 7A is live, 7B is built.
 2. Stage 8, the creature's look: layered fur, and a better face, eyes, nose and whiskers.
 3. Stage 9, a large world: about 1 km across, generated but the same every time, with today's wood at its centre, loaded in
    pieces round the creature. Every tree climbable. Risks: stutter while loading, and heat.

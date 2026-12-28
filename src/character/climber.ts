@@ -1,6 +1,7 @@
 import { MathUtils, Matrix4, Quaternion, Vector3 } from 'three';
 import { branchConfig } from '../data/branches';
 import { climbingConfig as config } from '../data/climbing';
+import { underConfig } from '../data/under';
 import type { PhysicsWorld } from '../physics/physicsWorld';
 import { type Limb, type LimbPoint, limbPoint } from '../world/limb';
 import type { Junction, LimbIndex } from '../world/limbIndex';
@@ -29,6 +30,8 @@ const PASSES = 3;
 const LOOK_AHEAD = 0.7;
 /** From the middle of the body to about the paws. */
 const BODY_SPAN = 0.22;
+/** Furthest a branch in the way may push it round the trunk in one step. On a thin treetop it would snap. */
+const MOST_TURN = 0.12;
 
 /**
  * Holds a climber on a limb. Its place is a distance along the limb and a direction
@@ -60,6 +63,7 @@ export class Climber {
   private aroundSpeed = 0;
   private lean = 0;
   private downHeld = 0;
+  private stoppedUnder = 0;
   private readonly turned = pose();
   private sideSign = 1;
   private released: Limb | null = null;
@@ -95,11 +99,12 @@ export class Climber {
   private readonly basis = new Matrix4();
   private readonly turn = new Quaternion();
 
-  /** @param getOnto tries to move onto a branch. False if there is no clear way. */
+  /** @param getOnto tries to move onto a branch, and `getUnder` beneath one. False if there is no clear way. */
   constructor(
     private readonly physics: PhysicsWorld,
     private readonly limbs: LimbIndex,
     private readonly getOnto: (junction: Junction, climber: Climber) => boolean = () => false,
+    private readonly getUnder: (junction: Junction, climber: Climber) => boolean = () => false,
   ) {}
 
   get active(): boolean {
@@ -245,6 +250,8 @@ export class Climber {
     const left = intent.stickX * this.screenSide(intent.viewYaw);
     const junction = this.wantedBranch(left, intent.stickY);
     if (junction && this.getOnto(junction, this)) return 'branch';
+    const above = this.branchAbove(left, intent.stickY, dt);
+    if (above && this.getUnder(above, this)) return 'branch';
     if (this.maybeFlip(left, intent.stickY, dt)) return null;
     this.steer(left, intent.stickY, intent.sprint, dt);
     this.travel(dt);
@@ -265,6 +272,21 @@ export class Climber {
       const beside = Math.abs(angle) > side.from && Math.abs(angle) < side.to && rise < side.above && rise > -side.below;
       if (beside && left * Math.sign(angle) > steer) return junction;
       if (Math.abs(angle) < down.within && rise < -down.from && rise > -down.to && up < -steer) return junction;
+    }
+    return null;
+  }
+
+  /** The branch it has climbed up to from straight beneath and is still pushing at, if any. Slipping past one doesn't count. */
+  private branchAbove(left: number, up: number, dt: number): Junction | null {
+    const { within, below, push, hold, still } = underConfig.reach;
+    const pushing = !this.headFirst && up > push && Math.abs(left) < up * 0.5 && this.velocity.length() < still;
+    this.stoppedUnder = pushing ? this.stoppedUnder + dt : 0;
+    if (this.stoppedUnder < hold) return null;
+    for (const junction of this.limbs.junctions) {
+      if (junction.trunk !== this.limb) continue;
+      const angle = Math.atan2(junction.out.dot(this.left), junction.out.dot(this.normal));
+      const rise = junction.top.y - this.centre.y;
+      if (Math.abs(angle) < within && rise > 0.2 && rise < below + junction.branch.at(junction.exit, this.beyond).radius * 2) return junction;
     }
     return null;
   }
@@ -379,7 +401,7 @@ export class Climber {
     const before = this.along;
     if (this.alongSpeed !== 0 || this.aroundSpeed !== 0) {
       this.moveBy(this.alongSpeed * dt, this.aroundSpeed * dt);
-      const blocked = this.clearObstacles();
+      const blocked = this.clearObstacles(MOST_TURN);
       if (blocked || (this.alongSpeed > 0 && this.along === before)) {
         this.alongSpeed = MathUtils.clamp((this.along - before) / dt, -Math.abs(this.alongSpeed), Math.abs(this.alongSpeed));
       }
@@ -444,8 +466,8 @@ export class Climber {
     out.setFromRotationMatrix(this.basis.makeBasis(this.push, this.skin, this.direction));
   }
 
-  /** Slides over the bark until the body is clear of other branches. */
-  private clearObstacles(): boolean {
+  /** Slides over the bark until the body is clear of other branches, turning round it no further than `most` radians. */
+  private clearObstacles(most = Infinity): boolean {
     const limb = this.limb as Limb;
     let touched = false;
     for (let pass = 0; pass < PASSES; pass++) {
@@ -470,7 +492,10 @@ export class Climber {
       }
       if (along === 0 && around === 0) break;
       touched = true;
-      this.moveBy(MathUtils.clamp(along, -0.05, 0.05), MathUtils.clamp(around, -0.05, 0.05));
+      const furthest = Math.min(0.05, most * this.radius);
+      around = MathUtils.clamp(around, -furthest, furthest);
+      most -= Math.abs(around) / this.radius;
+      this.moveBy(MathUtils.clamp(along, -0.05, 0.05), around);
     }
     return touched;
   }
