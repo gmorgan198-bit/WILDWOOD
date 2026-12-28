@@ -140,7 +140,7 @@ export class Coat {
             // A soft band of light across the hairs, and tips that glow with the sun behind them.
             vec3 along = normalize(vLie + geometryNormal * 0.35);
             float turn = dot(along, normalize(directLight.direction + geometryViewDir));
-            float band = pow(max(1.0 - turn * turn, 0.0), 42.0) * (0.05 + 0.12 * vSoaked) * vUp;
+            float band = pow(max(1.0 - turn * turn, 0.0), 42.0) * (0.05 + 0.03 * vSoaked) * vUp;
             float rim = pow(1.0 - saturate(dot(geometryNormal, geometryViewDir)), 2.5) * pow(saturate(0.35 - 0.65 * dot(geometryViewDir, directLight.direction)), 2.0);
             reflectedLight.directSpecular += directLight.color * band * (0.4 + diffuseColor.rgb * 2.0);
             reflectedLight.directDiffuse += directLight.color * diffuseColor.rgb * rim * vUp * 0.5;
