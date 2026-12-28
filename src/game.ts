@@ -26,6 +26,7 @@ import { River } from './world/river';
 import { createVines, type Vine } from './world/vine';
 import { VineMesh } from './world/vineMesh';
 import { Wildlife } from './wildlife/wildlife';
+import { CreatureLook } from './render/creature/creatureLook';
 import { addGround, addSwing, type Moving } from './render/swing';
 
 /** Wires the parts together. Each part does its own work. */
@@ -40,6 +41,7 @@ export class Game {
   private shaded = -1;
   private readonly world: Moving;
   private readonly animator: CreatureAnimator;
+  private readonly look: CreatureLook;
   private readonly vines: VineMesh;
   private readonly river = new River();
   private readonly water: WaterEffects;
@@ -58,6 +60,7 @@ export class Game {
     this.forest = new Forest(this.scene, layout, limbs, this.daylight.uniforms);
     addGround(this.scene, this.forest.ground);
     this.world = addSwing(this.scene, this.forest.wood, this.forest.stone);
+    this.look = new CreatureLook(rig.model);
     this.setQuality(preferences.quality);
     this.setTime(preferences.timeOfDay);
     const index = new LimbIndex([...limbs, ...stems.trees, ...stems.giants]);
@@ -104,6 +107,7 @@ export class Game {
 
   setQuality(quality: Quality): void {
     this.forest.setQuality(quality);
+    this.look.setLayers(qualityLevels[quality].fur);
     this.lighting.setShadows(...qualityLevels[quality].shadows);
     this.finishing = qualityLevels[quality].finish;
     if (!this.finishing) this.finish?.release();
@@ -158,6 +162,7 @@ export class Game {
     this.wildlife.update(view.position, view.yaw, view.speed / movementConfig.speed.sprint, seconds, this.daylight.now.numbers.awake);
     this.herds.update();
     this.lighting.follow(view.position);
+    this.look.update(this.camera.camera.position.distanceTo(view.position), view.speed, this.daylight.now.numbers.awake, seconds);
     this.input.show(chooseControls(this.movement, this.nearby !== null));
   }
 }
