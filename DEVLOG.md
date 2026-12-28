@@ -16,7 +16,8 @@ is live (27 Dec 19:03), and its look and smoothness are approved on the phone. D
 of 6C, is live (27 Dec 20:33) and its look is approved. Stage 6 is done.
 Stage 7A, climbing rock, is live (27 Dec 21:22).
 Calmer side climbing, asked for after phone testing, is live (28 Dec 19:28).
-Stage 7B, under branches, is built on the branch and waiting for approval. It is not live.
+Stage 7B, under branches, is live. Stage 7 is done.
+Stage 8, the creature's look, is built on the branch and waiting for approval. It is not live.
 
 ## Done
 - M1 foundation: Vite, strict TypeScript, three.js, GitHub Pages deploy.
@@ -78,8 +79,16 @@ Stage 7B, under branches, is built on the branch and waiting for approval. It is
 - Stage 7B: hang under all 35 climbable branches. Climb up beneath one and keep pushing, or Crouch then Under from on top.
   Go along, turn round, go round the side and over, Up to pull up, Drop to let go and land feet down.
 - The snap at one treetop is fixed: a branch in the way may only push a climber 0.12 radians round the trunk in a step.
+- Stage 8: layered fur, long on the neck, cheeks, chest and tail and short on the face and paws. It stirs, lies flat when
+  wet and dries. Streaked eyes whose pupils open at night, a leathery nose with nostrils, 28 curved whiskers and brow hairs.
 
 ## Decisions
+- The creature's look is `src/render/creature/`, numbers in `src/data/creatureLook.ts`. It is laid over the same model file at
+  the start: it reads the bones and never writes to them.
+- Fur is one draw of the skin's mesh in up to 32 layers on Ultra, 20 on High, 12 on Medium and none on Low (`fur` in
+  `qualityLevels`), fewer when the camera is further off. Outer layers go first, so hidden ones cost less.
+- Rosetted parts have shorter fur than a wild coat might, because long fur blurs the markings.
+- The model's modelled points on cheeks, chest and crest, which stood in for fur, are smoothed off at the start (`trim.ts`).
 - Hanging has its own climber, `src/character/underClimber.ts`, with its numbers in `src/data/under.ts`. Its place is a
   distance along the branch and an angle round it. The held stick goes on meaning onwards after coming out from a trunk,
   until it is let go, while the camera comes round. The camera also drops to see under the branch.
@@ -182,6 +191,9 @@ Stage 7B, under branches, is built on the branch and waiting for approval. It is
   redistribution, and log them in `ASSETS.md`.
 
 ## Known issues
+- Fur adds up to about 830k triangles on Ultra and 520k on High, and shades the creature several times over. Its cost on the
+  phone, most of all with the camera close, is not measured. `fur` in `qualityLevels` turns it down.
+- The mouth does not open and there are no expressions but blinking. Those need a resculpted model.
 - 6A was reported smooth on the phone on High, without figures. Heat after 10 minutes is not recorded.
 - 6B was reported smooth on the phone on High, without figures. With wildlife, High here is up to 91 draw calls and about
   485k triangles. Ultra is up to about 115 and 1.06 million, and was reported smooth on the phone with no drops, without
@@ -203,8 +215,8 @@ Stage 7B, under branches, is built on the branch and waiting for approval. It is
 ## Next
 Roadmap, agreed 27 Dec. Each stage is split into small parts, each approved on its own. Every mechanic so far must keep
 working, and the recorded-movement check runs throughout.
-1. Stage 7, climbing: 7A is live, 7B is built.
-2. Stage 8, the creature's look: layered fur, and a better face, eyes, nose and whiskers.
+1. Stage 7, climbing: live.
+2. Stage 8, the creature's look: built, waiting for approval and a phone test.
 3. Stage 9, a large world: about 1 km across, generated but the same every time, with today's wood at its centre, loaded in
    pieces round the creature. Every tree climbable. Risks: stutter while loading, and heat.
 4. Stage 10, big water: lakes, wide and deep rivers, tall waterfalls, perhaps a breath limit.

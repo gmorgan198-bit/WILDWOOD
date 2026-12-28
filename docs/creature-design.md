@@ -126,5 +126,5 @@ The stand-in has about 32k triangles, one 1K texture, and is 1.9 MB with 32 clip
 | Polish of idle, walk, jog, sprint, charge, launch, bound, leap, fall, land | Personality | Artist |
 
 ## Stand-in limits
-Fur is a painted texture over modelled clumps, not layered hair. The mouth does
+Fur is layered over a painted texture, with no fur cards. The mouth does
 not open. Blinking is the only facial movement. Expressions need the final model.
