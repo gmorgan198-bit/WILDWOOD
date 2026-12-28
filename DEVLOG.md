@@ -17,7 +17,7 @@ of 6C, is live (27 Dec 20:33) and its look is approved. Stage 6 is done.
 Stage 7A, climbing rock, is live (27 Dec 21:22).
 Calmer side climbing, asked for after phone testing, is live (28 Dec 19:28).
 Stage 7B, under branches, is live. Stage 7 is done.
-Stage 8, the creature's look, is built on the branch and waiting for approval. It is not live.
+Stage 8, the creature's look, is approved from pictures and merged on 28 Dec. Its speed and look on the phone are not yet confirmed.
 
 ## Done
 - M1 foundation: Vite, strict TypeScript, three.js, GitHub Pages deploy.
@@ -216,7 +216,7 @@ Stage 8, the creature's look, is built on the branch and waiting for approval. I
 Roadmap, agreed 27 Dec. Each stage is split into small parts, each approved on its own. Every mechanic so far must keep
 working, and the recorded-movement check runs throughout.
 1. Stage 7, climbing: live.
-2. Stage 8, the creature's look: built, waiting for approval and a phone test.
+2. Stage 8, the creature's look: merged, waiting for a phone test.
 3. Stage 9, a large world: about 1 km across, generated but the same every time, with today's wood at its centre, loaded in
    pieces round the creature. Every tree climbable. Risks: stutter while loading, and heat.
 4. Stage 10, big water: lakes, wide and deep rivers, tall waterfalls, perhaps a breath limit.
