@@ -84,7 +84,7 @@ Stage 8, the creature's look, is built on the branch and waiting for approval. I
 
 ## Decisions
 - The creature's look is `src/render/creature/`, numbers in `src/data/creatureLook.ts`. It is laid over the same model file at
-  the start: it reads the bones and never writes to them.
+  the start: it reads the bones and never writes to them. All 49 filmed moves have the same bones as the build before it.
 - Fur is one draw of the skin's mesh in up to 32 layers on Ultra, 20 on High, 12 on Medium and none on Low (`fur` in
   `qualityLevels`), fewer when the camera is further off. Outer layers go first, so hidden ones cost less.
 - Rosetted parts have shorter fur than a wild coat might, because long fur blurs the markings.
