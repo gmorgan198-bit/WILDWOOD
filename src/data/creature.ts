@@ -16,7 +16,7 @@ export const creatureConfig = {
    * Printed by build.py and set in motion.py; the two must agree.
    */
   climb: {
-    cycle: { climb: 0.386, climbDown: 0.321, side: 0.157, scramble: 0.692 },
+    cycle: { climb: 0.386, climbDown: 0.321, side: 0.271, scramble: 0.692 },
     /** Never fewer cycles a second than this while moving; short steps instead. */
     slowest: 0.6,
     steps: { duty: 0.7, hind: [0, 0.5], fore: [0.25, 0.75] },

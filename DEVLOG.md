@@ -14,7 +14,8 @@ smoothly there on High. 6C has begun: climbing every tree, and the fix for the f
 pollen, dust and fireflies (18:39) and richer colours from a reference photo (18:51) are live. The Ultra setting
 is live (27 Dec 19:03), and its look and smoothness are approved on the phone. Day and night, the last
 of 6C, is live (27 Dec 20:33) and its look is approved. Stage 6 is done.
-Stage 7A, climbing rock, is built on the branch and waiting for approval. It is not live.
+Stage 7A, climbing rock, is live (27 Dec 21:22).
+Calmer side climbing, asked for after phone testing, is built on the branch and waiting for approval. It is not live.
 
 ## Done
 - M1 foundation: Vite, strict TypeScript, three.js, GitHub Pages deploy.
@@ -69,6 +70,10 @@ Stage 7A, climbing rock, is built on the branch and waiting for approval. It is 
 - Stage 7A: a 13 m crag west of the grove with a trail to it. Climb its faces, slight overhangs and corners, stand up on
   ledges and the top, go over an edge head first with Climb, leap or drop off. The waterfall cliff can be climbed too, out
   of the pool and back down into it, and so can boulders 2 m tall or more. Four slender trees and two stones went.
+- Side climbing was 2.7 strides a second against 1.4 going up. Its steps now reach 19 cm, not 11, and it goes at 0.34 m/s,
+  or 0.5 with Sprint, not 0.42 and 0.7: 1.3 and 1.8 strides a second. On trees and rock. The sideways parts of
+  `approved-moves.json` were recorded again; ground and straight-up scenes came out the same.
+- A fast glide into the side of a branch could carry the body into the bark. Such landings now swing wider.
 
 ## Decisions
 - Rock has its own climber, `src/character/rockClimber.ts`, beside the tree one. The body follows a smoothed distance to the
@@ -193,7 +198,10 @@ Stage 7A, climbing rock, is built on the branch and waiting for approval. It is 
 ## Next
 Roadmap, agreed 27 Dec. Each stage is split into small parts, each approved on its own. Every mechanic so far must keep
 working, and the recorded-movement check runs throughout.
-1. Stage 7, climbing: 7A is built. Then 7B under branches (was 3C): hang, move upside down, pull up, drop to a lower branch.
+1. Stage 7, climbing: 7A is live. Then 7B under branches (was 3C).
+   7B plan, shown 27 Dec and waiting for approval: climb from the trunk onto the underside, or swing under from the top with
+   Crouch then Drop. Stick moves along, or round the side and up. Leap pulls up on top. Drop lets go, and lands on a branch
+   below if there is one. On the climbable branches only. Its own code, beside the branch walker.
 2. Stage 8, the creature's look: layered fur, and a better face, eyes, nose and whiskers.
 3. Stage 9, a large world: about 1 km across, generated but the same every time, with today's wood at its centre, loaded in
    pieces round the creature. Every tree climbable. Risks: stutter while loading, and heat.

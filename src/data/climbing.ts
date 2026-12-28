@@ -2,8 +2,8 @@
 export const climbingConfig = {
   /** Up, sideways and backing down, at a steady climb and at a scramble. */
   speed: {
-    climb: { up: 0.55, side: 0.42, down: 0.45 },
-    scramble: { up: 1.65, side: 0.7, down: 0.9 },
+    climb: { up: 0.55, side: 0.34, down: 0.45 },
+    scramble: { up: 1.65, side: 0.5, down: 0.9 },
   },
   /** Head-first. Slower than climbing up, as real descents are. */
   descend: { climb: 0.48, scramble: 1.25 },
