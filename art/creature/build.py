@@ -1,7 +1,7 @@
-"""Builds public/assets/creature.glb: mesh, texture, skeleton and clips.
+"""Builds src/assets/creature.glb: mesh, texture, skeleton and clips.
 
     pip install bpy==5.3.1 numpy scipy scikit-image pillow      (Python 3.13)
-    python art/creature/build.py public/assets/creature.glb
+    python art/creature/build.py src/assets/creature.glb
 
 Blender only reduces and unwraps the mesh. The membranes are not in the file:
 the game stretches them between the limbs, see src/character/membrane.ts.

@@ -177,6 +177,8 @@ with them, followed the same day. None is confirmed on the phone yet.
 - The swimming wave outruns the water, its tip sweeps about a third of the distance covered in a beat,
   and the push comes as the tail crosses the middle. At the surface the tail rolls on edge so its fork
   meets the water. Average speeds are the same as before.
+- The creature model is in `src/assets/`, so its built name changes with its contents. It used to keep one name, and just after
+  the top speed went live a phone paired the new code with its old model and could not start (no clip "bolt").
 - Each build has a version, shown in the overlay. The page compares it with the site's
   `version.json` and offers a reload when it is old, because phones bring back old pages.
 - The river is data in `src/data/river.ts`. Ground, collision, water, foam and physics all follow it.

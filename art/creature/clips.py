@@ -1,7 +1,7 @@
 """Re-bakes only the clips, in seconds and without Blender. The mesh is kept as it is.
 
     pip install numpy scipy scikit-image
-    python art/creature/clips.py public/assets/creature.glb public/assets/creature.glb
+    python art/creature/clips.py src/assets/creature.glb src/assets/creature.glb
 
 Gives exactly the file that build.py gives, as long as the mesh code is unchanged.
 """
