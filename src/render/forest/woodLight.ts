@@ -1,15 +1,16 @@
 import {
-  DataTexture, DoubleSide, type IUniform, LinearFilter, LinearMipmapLinearFilter, MathUtils, MeshDepthMaterial, type MeshStandardMaterial, RepeatWrapping, RGBAFormat, ShaderChunk, Texture, Vector3,
+  DataTexture, DoubleSide, type IUniform, LinearFilter, LinearMipmapLinearFilter, MathUtils, MeshDepthMaterial, type MeshStandardMaterial, RepeatWrapping, RGBAFormat, ShaderChunk, Texture, type Vector2, Vector3,
 } from 'three';
 import { creatureLook } from '../../data/creatureLook';
 import { forestConfig as config } from '../../data/forest';
-import { undergrowth } from '../../world/forest';
-import { GROUND_SIZE, type WorldLayout } from '../../world/layout';
+import { GROUND_SIZE } from '../../world/layout';
 import type { DaylightUniforms } from '../daylight';
 
 /** Values every woodland material shares. */
 export interface WoodUniforms extends DaylightUniforms {
   [name: string]: IUniform;
+  /** The middle of the pictures below, which follow the creature. */
+  uMiddle: { value: Vector2 };
   /** Height of the highest trunk between each place and the sun, over 40 m. */
   uShade: { value: Texture };
   /** Growth in red and shelter from the sky in green. */
@@ -40,8 +41,14 @@ export interface WoodOptions {
 const real = (n: number): string => n.toFixed(4);
 const vec3 = (v: readonly number[]): string => `vec3(${v.map(real).join(', ')})`;
 
+/** Shader code for where a place is on the pictures of the ground, which follow the creature. */
+export const ON_MAP = /* glsl */ `
+  uniform vec2 uMiddle;
+  vec2 onMap(vec2 at) { return (at - uMiddle) / ${real(GROUND_SIZE)} + 0.5; }`;
+
 /** Shader code for the sun at a place. More taps make softer edges. */
 export const sunlight = (taps: number): string => /* glsl */ `
+  ${ON_MAP}
   uniform sampler2D uShade, uNoise, uFloor;
   uniform vec2 uSlant;
   uniform float uWind;
@@ -53,7 +60,7 @@ export const sunlight = (taps: number): string => /* glsl */ `
     // A few looks, pushed about a little, for soft and natural edges.
     vec2 rough = (texture2D(uNoise, foot * 0.8).ar - 0.5) * 0.3;
     float lit = 0.0;
-    ${[[0, 0], [0.19, 0.12], [-0.15, 0.2]].slice(0, taps).map(([x, z]) => `lit += 1.0 - smoothstep(1.8, 3.6, texture2D(uShade, (foot + rough + vec2(${real(x as number)}, ${real(z as number)})) / ${real(GROUND_SIZE)} + 0.5).r * 40.0 - at.y);`).join('\n    ')}
+    ${[[0, 0], [0.19, 0.12], [-0.15, 0.2]].slice(0, taps).map(([x, z]) => `lit += 1.0 - smoothstep(1.8, 3.6, texture2D(uShade, onMap(foot + rough + vec2(${real(x as number)}, ${real(z as number)}))).r * 40.0 - at.y);`).join('\n    ')}
     lit /= ${taps}.0;
     vec2 drift = vec2(sin(uWind * 0.31), cos(uWind * 0.23)) * 0.0035;
     float gaps = texture2D(uNoise, foot * 0.034 + drift).b * 0.65 + texture2D(uNoise, foot * 0.13 - drift * 2.6).b * 0.35;
@@ -177,8 +184,7 @@ ${bent(small, 'cameraPosition')}
     }
     if (kind === 'ground') {
       fragment = fragment.replace('#include <map_fragment>', /* glsl */ `
-        vec2 floorAt = woodAt.xz / ${real(GROUND_SIZE)} + 0.5;
-        vec4 grown = texture2D(uFloor, floorAt);
+        vec4 grown = texture2D(uFloor, onMap(woodAt.xz));
         vec4 broad = texture2D(uNoise, woodAt.xz * 0.061);
         vec3 litter = mix(texture2D(map, woodAt.xz / 1.45).rgb, texture2D(map, woodAt.zx / 2.1 + 0.37).rgb, smoothstep(0.35, 0.65, broad.r));
         float fineMoss = texture2D(uNoise, woodAt.xz * 1.7).a;
@@ -232,41 +238,6 @@ ${bent(small, 'cameraPosition')}
 /** Whether a material, or the one it was copied from, has been taught already. */
 export function isWoodland(material: MeshStandardMaterial): boolean {
   return material.customProgramCacheKey().includes('wood ');
-}
-
-export function createFloorMap({ giants, trees, rocks, logs, limbs }: WorldLayout): DataTexture {
-  const size = 384;
-  const data = new Uint8Array(size * size * 4);
-  const shelter = new Float32Array(size * size).fill(1);
-  const texel = GROUND_SIZE / size;
-  const shade = (x: number, z: number, inner: number, outer: number, dark: number): void => {
-    const [cx, cz, r] = [(x + GROUND_SIZE / 2) / texel - 0.5, (z + GROUND_SIZE / 2) / texel - 0.5, outer / texel];
-    for (let iz = Math.max(Math.ceil(cz - r), 0); iz <= Math.min(cz + r, size - 1); iz++) {
-      for (let ix = Math.max(Math.ceil(cx - r), 0); ix <= Math.min(cx + r, size - 1); ix++) {
-        const far = Math.hypot(ix - cx, iz - cz) * texel;
-        shelter[iz * size + ix] = (shelter[iz * size + ix] as number) * MathUtils.lerp(dark, 1, MathUtils.smoothstep(far, inner, outer));
-      }
-    }
-  };
-  for (const { x, z, radius } of giants) shade(x, z, radius * 1.3, radius * 1.3 + 2.2, 0.3);
-  for (const { x, z, scale } of trees) shade(x, z, 0.2 * scale, 1.1 * scale, 0.5);
-  for (const { kind, points: [foot] } of limbs) if (kind === 'trunk' && foot) shade(foot[0], foot[2], foot[3] * 0.75, foot[3] + 1.2, 0.4);
-  for (const { x, z, size: [w, , d] } of rocks) shade(x, z, w * 0.3, (w + d) * 0.55, 0.45);
-  for (const { position: [x, , z], length, radius, yaw } of logs) {
-    for (let k = -0.5; k <= 0.5; k += 0.1) shade(x + Math.cos(yaw) * length * k, z - Math.sin(yaw) * length * k, radius * 0.6, radius * 2, 0.86);
-  }
-  for (let iz = 0; iz < size; iz++) {
-    for (let ix = 0; ix < size; ix++) {
-      const i = iz * size + ix;
-      data[i * 4] = undergrowth((ix + 0.5) * texel - GROUND_SIZE / 2, (iz + 0.5) * texel - GROUND_SIZE / 2) * 255;
-      data[i * 4 + 1] = (shelter[i] as number) * 255;
-      data[i * 4 + 3] = 255;
-    }
-  }
-  const map = new DataTexture(data, size, size, RGBAFormat);
-  map.magFilter = map.minFilter = LinearFilter;
-  map.needsUpdate = true;
-  return map;
 }
 
 /** Repeating noise in four grains, so shaders look it up instead of working it out. */

@@ -68,7 +68,8 @@ try {
         };
         const facing = () => Math.atan2(spot.x - c.position.x, spot.z - c.position.z);
         for (let k = 0; k < 40; k++) { c.step(still, DT); last.copy(c.root); turned.copy(c.attitude); }
-        for (let k = 0; k < 150 && !c.canClimb; k++) play(stick(facing(), 0, 0.5));
+        // Long enough to walk into the deepest fold of the widest.
+        for (let k = 0; k < 300 && !c.canClimb; k++) play(stick(facing(), 0, 0.5));
         c.yaw = facing();
         play({ ...stick(facing(), 0, 0), actionPressed: true });
         for (let k = 0; k < 45; k++) play(still);

@@ -7,6 +7,7 @@ import type { Preferences } from './core/preferences';
 import { daylightConfig, looks, type LookName, type TimeOfDay } from './data/daylight';
 import { type Quality, qualityLevels } from './data/forest';
 import { movementConfig } from './data/movement';
+import { worldConfig } from './data/world';
 import { chooseControls } from './input/controls';
 import type { PlayerInput } from './input/playerInput';
 import { PhysicsWorld } from './physics/physicsWorld';
@@ -18,11 +19,14 @@ import { Forest } from './render/forest/forest';
 import { WaterEffects } from './render/water/waterEffects';
 import { Herds } from './render/wildlife/herds';
 import { type Interactable, nearestInteractable } from './world/interaction';
-import { createLayout, groundHeight } from './world/layout';
+import { createLayout, groundHeight, type WorldLayout } from './world/layout';
 import { Limb } from './world/limb';
 import { LimbIndex } from './world/limbIndex';
 import { createStems, type Stems } from './world/stem';
 import { River } from './world/river';
+import { solidLayer } from './world/solid';
+import { type Layer, Stream } from './world/stream';
+import { Wilds } from './world/wild';
 import { createVines, type Vine } from './world/vine';
 import { VineMesh } from './world/vineMesh';
 import { Wildlife } from './wildlife/wildlife';
@@ -46,6 +50,9 @@ export class Game {
   private readonly river = new River();
   private readonly water: WaterEffects;
   private readonly forest: Forest;
+  /** What is solid of the land beyond the first wood, and all that is made of it. */
+  private readonly solid: Layer;
+  private readonly stream: Stream;
   private readonly wildlife: Wildlife;
   private readonly herds: Herds;
   private finish: Finish | null = null;
@@ -54,16 +61,18 @@ export class Game {
   private viewHeight = 1;
   private nearby: Interactable | null = null;
 
-  private constructor(physics: PhysicsWorld, limbs: readonly Limb[], stems: Stems, vines: readonly Vine[], rig: CreatureRig, private readonly input: PlayerInput, preferences: Preferences) {
+  private constructor(layout: WorldLayout, physics: PhysicsWorld, limbs: readonly Limb[], stems: Stems, vines: readonly Vine[], rig: CreatureRig, private readonly input: PlayerInput, preferences: Preferences) {
     this.lighting = addLighting(this.scene, this.daylight);
-    const layout = createLayout();
-    this.forest = new Forest(this.scene, layout, limbs, this.daylight.uniforms);
+    const wilds = new Wilds(layout);
+    this.forest = new Forest(this.scene, layout, wilds, limbs, this.daylight.uniforms);
     addGround(this.scene, this.forest.ground);
     this.world = addSwing(this.scene, this.forest.wood, this.forest.stone);
     this.look = new CreatureLook(rig.model);
+    const index = new LimbIndex([...limbs, ...stems.trees, ...stems.giants]);
+    this.solid = solidLayer(wilds, physics, index, stems);
+    this.stream = new Stream([this.solid, ...this.forest.wild.layers]);
     this.setQuality(preferences.quality);
     this.setTime(preferences.timeOfDay);
-    const index = new LimbIndex([...limbs, ...stems.trees, ...stems.giants]);
     this.vines = new VineMesh(vines);
     this.scene.add(this.vines.mesh);
     this.movement = new CharacterMovement(physics, new Vector3(0, groundHeight(0, 0) + 0.1, 0), index, vines, this.river);
@@ -76,6 +85,8 @@ export class Game {
     this.forest.shadeAll(this.animator.node, 'creature');
     this.forest.shadeAll(this.scene);
     this.camera = new FollowCamera(physics, preferences);
+    this.stream.finish(0, 0);
+    this.forest.follow(this.movement.position, true);
   }
 
   static async create(input: PlayerInput, preferences: Preferences): Promise<Game> {
@@ -83,7 +94,7 @@ export class Game {
     const limbs = layout.limbs.map((limb) => new Limb(limb));
     const stems = createStems(layout);
     const [physics, rig] = await Promise.all([PhysicsWorld.create(layout, limbs, stems), CreatureRig.load()]);
-    return new Game(physics, limbs, stems, createVines(layout.vines, limbs), rig, input, preferences);
+    return new Game(layout, physics, limbs, stems, createVines(layout.vines, limbs), rig, input, preferences);
   }
 
   /** Work that needs the renderer, done once before play. */
@@ -107,6 +118,7 @@ export class Game {
 
   setQuality(quality: Quality): void {
     this.forest.setQuality(quality);
+    this.stream.again();
     this.look.setLayers(qualityLevels[quality].fur);
     this.lighting.setShadows(...qualityLevels[quality].shadows);
     this.finishing = qualityLevels[quality].finish;
@@ -117,9 +129,9 @@ export class Game {
     this.daylight.keep(time);
   }
 
-  /** Draws the trunk shadows again if the light has moved. */
+  /** Draws the trunk shadows again if the light or the wood has changed. */
   private shade(renderer: WebGLRenderer): void {
-    if (this.shaded === this.daylight.changes) return;
+    if (this.shaded === this.daylight.changes && !this.forest.shade.stale) return;
     this.shaded = this.daylight.changes;
     this.forest.shade.render(renderer);
   }
@@ -143,6 +155,8 @@ export class Game {
     this.character.capture();
     const pressed = this.input.readAction();
     if (pressed) this.nearby?.interact(this.movement.position);
+    // Never runs out onto ground that is not there yet.
+    this.stream.ensure(this.solid, this.movement.position.x, this.movement.position.z, worldConfig.reach.sure);
     this.movement.step(this.input.readMove(this.camera.yaw, pressed && !this.nearby), seconds);
     this.world.step(seconds);
     this.nearby = this.movement.onTree || this.movement.swinger.active || this.movement.glider.active || this.movement.swimmer.active ? null : nearestInteractable(this.movement.position, this.world.interactables);
@@ -158,6 +172,8 @@ export class Game {
     this.animator.update(view, seconds);
     this.camera.update(this.input.readLook(), view, seconds);
     const under = this.under = this.water.update(view, this.camera.camera, alpha, seconds, this.viewHeight);
+    this.stream.update(view.position.x, view.position.z, worldConfig.budget);
+    this.forest.follow(view.position, this.stream.idle);
     this.forest.update(this.camera.camera, view.position, seconds, under);
     this.wildlife.update(view.position, view.yaw, view.speed / movementConfig.speed.sprint, seconds, this.daylight.now.numbers.awake);
     this.herds.update();

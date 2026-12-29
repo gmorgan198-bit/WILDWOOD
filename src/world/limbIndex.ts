@@ -27,15 +27,21 @@ export class LimbIndex {
 
   constructor(readonly limbs: readonly Limb[]) {
     this.junctions = limbs.flatMap((branch) => (branch.data.kind === 'branch' && branch.data.climbable ? findJunction(branch, limbs) ?? [] : []));
-    for (const limb of limbs) {
-      if (!limb.data.climbable) continue;
-      for (const { centre: { x, y, z }, radius } of limb.samples) {
-        const reach = radius + REACH;
-        const range = (at: number): [number, number] => [Math.floor((at - reach) / CELL), Math.floor((at + reach) / CELL)];
-        const [[x0, x1], [y0, y1], [z0, z1]] = [range(x), range(y), range(z)];
-        for (let i = x0; i <= x1; i++) for (let j = y0; j <= y1; j++) for (let k = z0; k <= z1; k++) this.file(key(i, j, k), limb);
-      }
-    }
+    for (const limb of limbs) this.add(limb);
+  }
+
+  /** Files a limb. New trunks have no branches of their own, so the junctions stay as they are. */
+  add(limb: Limb): void {
+    if (limb.data.climbable) eachCell(limb, (cell) => this.file(cell, limb));
+  }
+
+  remove(limb: Limb): void {
+    if (!limb.data.climbable) return;
+    eachCell(limb, (cell) => {
+      const left = this.cells.get(cell)?.filter((other) => other !== limb);
+      if (left?.length) this.cells.set(cell, left);
+      else this.cells.delete(cell);
+    });
   }
 
   near({ x, y, z }: Vector3): readonly Limb[] {
@@ -46,6 +52,15 @@ export class LimbIndex {
     const held = this.cells.get(cell);
     if (!held) this.cells.set(cell, [limb]);
     else if (!held.includes(limb)) held.push(limb);
+  }
+}
+
+function eachCell({ samples }: Limb, visit: (cell: string) => void): void {
+  for (const { centre: { x, y, z }, radius } of samples) {
+    const reach = radius + REACH;
+    const range = (at: number): [number, number] => [Math.floor((at - reach) / CELL), Math.floor((at + reach) / CELL)];
+    const [[x0, x1], [y0, y1], [z0, z1]] = [range(x), range(y), range(z)];
+    for (let i = x0; i <= x1; i++) for (let j = y0; j <= y1; j++) for (let k = z0; k <= z1; k++) visit(key(i, j, k));
   }
 }
 

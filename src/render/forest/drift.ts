@@ -1,39 +1,19 @@
 import {
-  AdditiveBlending, BufferAttribute, BufferGeometry, ClampToEdgeWrapping, DataTexture, DataUtils, DoubleSide, Group, HalfFloatType,
-  InstancedBufferAttribute, InstancedBufferGeometry, LinearFilter, MathUtils, Mesh, Points, RedFormat, ShaderMaterial,
+  AdditiveBlending, BufferAttribute, BufferGeometry, DoubleSide, Group,
+  InstancedBufferAttribute, InstancedBufferGeometry, MathUtils, Mesh, Points, ShaderMaterial, type Texture,
   UniformsLib, UniformsUtils,
 } from 'three';
 import { driftConfig as config } from '../../data/drift';
-import { LOWER } from '../../data/river';
-import { GROUND_SIZE, groundHeight, seededRandom } from '../../world/layout';
-import { nearRiver } from '../../world/river';
+import { seededRandom } from '../../world/layout';
 import { sunlight, type WoodUniforms } from './woodLight';
 
 const { lerp } = MathUtils;
 const real = (n: number): string => n.toFixed(5);
 const vec3 = (v: readonly number[]): string => `vec3(${v.map(real).join(', ')})`;
 
-/** Height of the ground, or of the water over it, for things to land on. */
-function createHeights(): DataTexture {
-  const size = 256;
-  const data = new Uint16Array(size * size);
-  for (let j = 0; j < size; j++) {
-    for (let i = 0; i < size; i++) {
-      const [x, z] = [((i + 0.5) / size - 0.5) * GROUND_SIZE, ((j + 0.5) / size - 0.5) * GROUND_SIZE];
-      const ground = groundHeight(x, z);
-      data[j * size + i] = DataUtils.toHalfFloat(nearRiver(x, z, 0) ? Math.max(ground, LOWER) : ground);
-    }
-  }
-  const texture = new DataTexture(data, size, size, RedFormat, HalfFloatType);
-  texture.magFilter = texture.minFilter = LinearFilter;
-  texture.wrapS = texture.wrapT = ClampToEdgeWrapping;
-  texture.needsUpdate = true;
-  return texture;
-}
-
 const PLACE = /* glsl */ `
   uniform sampler2D uHeights;
-  float landAt(vec2 at) { return texture2D(uHeights, at / ${real(GROUND_SIZE)} + 0.5).r; }
+  float landAt(vec2 at) { return texture2D(uHeights, onMap(at)).r; }
   /** The same square of air always surrounds the eye: what leaves by one side comes in by the other. */
   vec2 around(vec2 at, float side) { return cameraPosition.xz + mod(at - cameraPosition.xz + side * 0.5, side) - side * 0.5; }
   /** Nothing is seen to come or go at the sides. */
@@ -54,8 +34,9 @@ export class Drift {
   /** Pixels in half the height of the picture. */
   private readonly half = { value: 400 };
 
-  constructor(wood: WoodUniforms) {
-    const heights = { value: createHeights() };
+  /** @param land the height of the ground. */
+  constructor(wood: WoodUniforms, land: Texture) {
+    const heights = { value: land };
     const random = seededRandom(63);
     this.leaves = new Mesh(leafGeometry(random), leafMaterial({ ...wood, uHeights: heights }));
     this.motes = new Points(moteGeometry(random), moteMaterial({ ...wood, uHeights: heights, uHalf: this.half }));

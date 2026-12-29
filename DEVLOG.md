@@ -18,7 +18,8 @@ Stage 7A, climbing rock, is live (27 Dec 21:22).
 Calmer side climbing, asked for after phone testing, is live (28 Dec 19:28).
 Stage 7B, under branches, is live. Stage 7 is done.
 Stage 8, the creature's look, is live (28 Dec 23:40). On the phone Ultra got hot after a few minutes: 53 frames a second,
-19 ms, 2.4 million triangles. A cooler Ultra was merged on 29 Dec and is waiting for a second phone test.
+19 ms, 2.4 million triangles. The cooler Ultra (29 Dec 03:24) is confirmed much cooler on the phone, without figures.
+Stage 9A, the wood goes on, is built and waiting for approval. It has not been on the phone.
 
 ## Done
 - M1 foundation: Vite, strict TypeScript, three.js, GitHub Pages deploy.
@@ -82,8 +83,17 @@ Stage 8, the creature's look, is live (28 Dec 23:40). On the phone Ultra got hot
 - The snap at one treetop is fixed: a branch in the way may only push a climber 0.12 radians round the trunk in a step.
 - Stage 8: layered fur, long on the neck, cheeks, chest and tail and short on the face and paws. It stirs, lies flat when
   wet and dries. Streaked eyes whose pupils open at night, a leathery nose with nostrils, 28 curved whiskers and brow hairs.
+- Stage 9A: the world is 1 km across, with the first wood in its middle. Beyond it are hills, animal paths, clearings, about
+  14,500 trees that can all be climbed, boulders, fallen trunks, plants, and the animals. It loads round the creature.
 
 ## Decisions
+- Land beyond the first wood is worked out from each place alone (`src/world/wild.ts`, numbers in `src/data/world.ts`), so it
+  is the same in any order. Nothing is stored. The first wood's own layout, plants and ground did not change.
+- `src/world/stream.ts` makes the world in 40 m squares, for at most about 2 ms a frame, and puts them away behind the creature.
+  Solid things are made within 46 m, and at once if they are ever missing within 9 m, so there is always ground.
+- What is new joins the draws of the first wood (`Scatter.add`), so draw calls hardly change. The maps of trunk shadows, floor
+  and height follow the creature in steps of 20 m, which are whole dots of each map, so nothing shifts when they move.
+- `check-world.mjs` sprints 1.6 km through it, climbs trees far out, and checks that nothing is left behind.
 - The creature's look is `src/render/creature/`, numbers in `src/data/creatureLook.ts`. It is laid over the same model file at
   the start: it reads the bones and never writes to them. All 49 filmed moves have the same bones as the build before it.
 - Fur is one draw of the skin's mesh in up to 32 layers on Ultra, 20 on High, 12 on Medium and none on Low (`fur` in
@@ -197,14 +207,16 @@ Stage 8, the creature's look, is live (28 Dec 23:40). On the phone Ultra got hot
   redistribution, and log them in `ASSETS.md`.
 
 ## Known issues
-- Heat on Ultra: the lighter version is not tested on the phone. If it is still hot, plants cost most, then shadows.
+- 9A is not tested on the phone. Loading while running flat out added about 2 ms of processor time a frame on a computer. Near
+  the edge of the first wood Ultra draws up to 15% more triangles than before, as there was nothing beyond it.
+- The new land has no branches to walk on, vines or water yet. The edge of the world is an unseen wall at 500 m.
+- The low sun now throws shadows of the new trees into the edge of the first wood.
 - The mouth does not open and there are no expressions but blinking. Those need a resculpted model.
 - 6A was reported smooth on the phone on High, without figures. Heat after 10 minutes is not recorded.
 - 6B was reported smooth on the phone on High, without figures. With wildlife, High here is up to 91 draw calls and about
   485k triangles. Ultra is up to about 115 and 1.06 million, and was reported smooth on the phone with no drops, without
   figures. Heat after 10 minutes on Ultra is not recorded.
-- The boughs of forest trees can't be climbed. Great trees past the 60 m edge
-  are only to look at. Small roots are not solid.
+- The boughs of forest trees can't be climbed. Small roots are not solid.
 - By the crag, Ultra draws up to about 2.8 million triangles, against 1.06 million elsewhere. Not tested on the phone.
   `crag` in `qualityLevels` sets how near it is drawn in full. It also adds a moment to the start.
 - Two old stones at the lip of the waterfall jut out past the cliff, which shows now that it can be climbed.
@@ -220,9 +232,9 @@ Stage 8, the creature's look, is live (28 Dec 23:40). On the phone Ultra got hot
 Roadmap, agreed 27 Dec. Each stage is split into small parts, each approved on its own. Every mechanic so far must keep
 working, and the recorded-movement check runs throughout.
 1. Stage 7, climbing: live.
-2. Stage 8, the creature's look: merged, waiting for a phone test.
-3. Stage 9, a large world: about 1 km across, generated but the same every time, with today's wood at its centre, loaded in
-   pieces round the creature. Every tree climbable. Risks: stutter while loading, and heat.
+2. Stage 8, the creature's look: live.
+3. Stage 9, a large world. 9A, the land, is built. 9B: places worth finding, such as different kinds of wood, and more branching
+   trees with vines. 9C: remembering where the creature was, and a gentle way to find home.
 4. Stage 10, big water: lakes, wide and deep rivers, tall waterfalls, perhaps a breath limit.
 5. Stage 11, hunting: stalk, chase and pounce on prey. Suggested: no gore. Open: hunger or another reward.
 6. Stage 12, being hunted: predators on the ground, in the trees and in the water, that follow sight, sound and scent.

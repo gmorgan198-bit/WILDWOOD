@@ -4,6 +4,7 @@ import { CLEARINGS, createGlade, VINES } from './glade';
 import { createGrove, GROVE } from './grove';
 import { LOWER, RIVER_ROCKS } from '../data/river';
 import { cragConfig } from '../data/rocks';
+import { worldConfig } from '../data/world';
 import { type Giant, plantGiants } from './forest';
 import type { LimbData } from './limb';
 import { nearRiver, shapeGround } from './river';
@@ -55,10 +56,14 @@ function leaning(groundHeight: (x: number, z: number) => number): Log {
   };
 }
 
-/** The rolling ground before the river was cut into it. */
+/** The rolling ground before the river was cut into it, and the hills beyond the first wood. */
 export function rollingHeight(x: number, z: number): number {
   const rolling = Math.sin(x * 0.16) * Math.cos(z * 0.13) * 0.9 + Math.sin((x + z) * 0.37) * 0.18;
-  return rolling * MathUtils.smoothstep(Math.hypot(x, z), 2, 12);
+  const { begin, full, broad, short } = worldConfig.hills;
+  const out = Math.max(Math.abs(x), Math.abs(z));
+  if (out <= begin) return rolling * MathUtils.smoothstep(Math.hypot(x, z), 2, 12);
+  const hills = broad * Math.sin(x * 0.021 + 1.3 * Math.sin(z * 0.013)) * Math.cos(z * 0.019 + 1.1 * Math.sin(x * 0.011)) + short * Math.sin((x - z) * 0.043 + 2);
+  return rolling + hills * MathUtils.smoothstep(out, begin, full);
 }
 
 const riverGround = (x: number, z: number): number => shapeGround(x, z, rollingHeight(x, z));

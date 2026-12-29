@@ -1,42 +1,49 @@
 import {
   Camera, CustomBlending, InstancedBufferAttribute, InstancedBufferGeometry, LinearFilter, MaxEquation, Mesh, OneFactor, PlaneGeometry, RedFormat, Scene,
-  ShaderMaterial, type Texture, type WebGLRenderer, WebGLRenderTarget,
+  ShaderMaterial, type Texture, type Vector2, type WebGLRenderer, WebGLRenderTarget,
 } from 'three';
 import { cragConfig } from '../../data/rocks';
 import { giantRadius } from '../../world/giant';
-import { GROUND_SIZE, groundHeight, type WorldLayout } from '../../world/layout';
+import type { Giant } from '../../world/forest';
+import { GROUND_SIZE, groundHeight, type Tree, type WorldLayout } from '../../world/layout';
 import { SLIM } from '../../world/slim';
 import type { DaylightUniforms } from '../daylight';
 
 const SIZE = 1024;
+/** Most straight pieces of trunk there can be. */
+const MOST = 9000;
+/** Place and radius of the two ends of each. */
+type Ends = [number[], number[]];
 const real = (n: number): string => n.toFixed(5);
 /** Heights a great trunk is measured at. Between two of them its sides are straight. */
 const GIANT = [0, 0.4, 0.9, 1.6, 2.6, 4, 7, 12, 18, 22, 25, 30];
 
 /**
- * Trunk shadows for the whole wood: for each place on the ground, the height of the highest
- * trunk between it and the sun. One draw of a small picture, made again as the sun moves.
+ * Trunk shadows for the wood round the creature: for each place on the ground, the height of the highest
+ * trunk between it and the sun. One draw of a small picture, made again as the sun or the creature moves.
  */
 export class ShadeMap {
   private readonly target = new WebGLRenderTarget(SIZE, SIZE, { format: RedFormat, minFilter: LinearFilter, magFilter: LinearFilter, depthBuffer: false, generateMipmaps: false });
   private readonly scene = new Scene();
   private readonly camera = new Camera();
+  private readonly geometry = new InstancedBufferGeometry();
+  /** Every piece of trunk: the first wood's, then those of each piece of the land beyond it. */
+  private readonly groups = new Set<Ends>();
+  private changed = true;
 
-  constructor(layout: WorldLayout, { uSlant }: DaylightUniforms) {
+  constructor(layout: WorldLayout, uSlant: DaylightUniforms['uSlant'], uMiddle: { value: Vector2 }) {
     const quad = new PlaneGeometry(2, 2);
-    const geometry = new InstancedBufferGeometry();
+    const { geometry } = this;
     geometry.setAttribute('position', quad.getAttribute('position'));
     geometry.setIndex(quad.getIndex());
-    const [low, high] = parts(layout);
-    geometry.setAttribute('low', new InstancedBufferAttribute(new Float32Array(low), 4));
-    geometry.setAttribute('high', new InstancedBufferAttribute(new Float32Array(high), 4));
-    geometry.instanceCount = low.length / 4;
+    for (const name of ['low', 'high']) geometry.setAttribute(name, new InstancedBufferAttribute(new Float32Array(MOST * 4), 4));
+    this.groups.add(homeEnds(layout));
     const material = new ShaderMaterial({
-      uniforms: { uSlant }, depthTest: false, depthWrite: false, toneMapped: false,
+      uniforms: { uSlant, uMiddle }, depthTest: false, depthWrite: false, toneMapped: false,
       blending: CustomBlending, blendEquation: MaxEquation, blendSrc: OneFactor, blendDst: OneFactor,
       vertexShader: /* glsl */ `
         attribute vec4 low, high;
-        uniform vec2 uSlant;
+        uniform vec2 uSlant, uMiddle;
         varying vec2 vAt;
         flat varying vec4 vEnds, vSizes;
         void main() {
@@ -49,9 +56,10 @@ export class ShadeMap {
           vAt = (a + b) * 0.5 + way * position.x * (far * 0.5 + wide) + vec2(-way.y, way.x) * position.y * wide;
           vEnds = vec4(a, b);
           vSizes = vec4(low.y, high.y, low.w, high.w);
-          gl_Position = vec4(vAt / ${real(GROUND_SIZE / 2)}, 0.0, 1.0);
+          gl_Position = vec4((vAt - uMiddle) / ${real(GROUND_SIZE / 2)}, 0.0, 1.0);
         }`,
       fragmentShader: /* glsl */ `
+        uniform vec2 uMiddle;
         varying vec2 vAt;
         flat varying vec4 vEnds, vSizes;
         void main() {
@@ -66,7 +74,7 @@ export class ShadeMap {
           float further = sqrt(max(radius * radius - aside * aside, 0.0)) / far * (vSizes.y < vSizes.x ? -1.0 : 1.0);
           float height = mix(vSizes.x, vSizes.y, clamp(along + further, 0.0, 1.0));
           // Nothing at the very edge, as that is what everything beyond it sees.
-          vec2 edge = abs(vAt);
+          vec2 edge = abs(vAt - uMiddle);
           inside *= step(max(edge.x, edge.y), ${real(GROUND_SIZE / 2)} - TEXEL * 1.5);
           gl_FragColor = vec4(clamp(height / 40.0, 0.0, 1.0) * inside, 0.0, 0.0, 1.0);
         }`,
@@ -80,7 +88,47 @@ export class ShadeMap {
     return this.target.texture;
   }
 
+  /** Whether it must be drawn again though the sun has not moved. */
+  get stale(): boolean {
+    return this.changed;
+  }
+
+  /** The trees, or the middle of the picture, are not what they were. */
+  again(): void {
+    this.changed = true;
+  }
+
+  /** Trees of another piece of the world. What it returns takes them out again. */
+  add(giants: readonly Giant[], trees: readonly Tree[]): () => void {
+    const ends: Ends = [[], []];
+    addEnds(ends, giants, trees);
+    this.groups.add(ends);
+    return () => {
+      this.groups.delete(ends);
+    };
+  }
+
+  private gather(): void {
+    const { geometry } = this;
+    let count = 0;
+    const [low, high] = [geometry.getAttribute('low') as InstancedBufferAttribute, geometry.getAttribute('high') as InstancedBufferAttribute];
+    for (const [lows, highs] of this.groups) {
+      if (count + lows.length / 4 > MOST) break;
+      low.array.set(lows, count * 4);
+      high.array.set(highs, count * 4);
+      count += lows.length / 4;
+    }
+    geometry.instanceCount = count;
+    for (const attribute of [low, high]) {
+      attribute.clearUpdateRanges();
+      attribute.addUpdateRange(0, count * 4);
+      attribute.needsUpdate = true;
+    }
+    this.changed = false;
+  }
+
   render(renderer: WebGLRenderer): void {
+    if (this.changed) this.gather();
     const before = renderer.getRenderTarget();
     renderer.setRenderTarget(this.target);
     renderer.render(this.scene, this.camera);
@@ -91,9 +139,7 @@ export class ShadeMap {
 /** The crag as a tapering column, a little inside its real sides: height above its foot, and radius. */
 const CRAG = [[0, 7.3], [3, 6.3], [6, 5.3], [9, 4.6], [12, 3.6], [13.4, 2.8]] as const;
 
-/** Every trunk and branch as straight pieces: place and radius of the two ends of each. */
-function parts({ giants, trees, limbs }: WorldLayout): [number[], number[]] {
-  const [low, high]: [number[], number[]] = [[], []];
+function addEnds([low, high]: Ends, giants: readonly Giant[], trees: readonly Tree[]): void {
   for (const { x, y, z, radius, tall } of giants) {
     const at = (up: number): number[] => [x, y + up * tall, z, giantRadius(0.6, up) * radius];
     GIANT.slice(1).forEach((up, i) => {
@@ -105,6 +151,13 @@ function parts({ giants, trees, limbs }: WorldLayout): [number[], number[]] {
     low.push(x, y, z, SLIM.radius * scale);
     high.push(x, y + SLIM.height * scale, z, SLIM.radius * scale * 0.2);
   }
+}
+
+/** Every trunk and branch of the first wood. */
+function homeEnds({ giants, trees, limbs }: WorldLayout): Ends {
+  const ends: Ends = [[], []];
+  const [low, high] = ends;
+  addEnds(ends, giants, trees);
   for (const { points } of limbs) {
     points.slice(1).forEach((point, i) => {
       low.push(...(points[i] as readonly number[]));
@@ -118,5 +171,5 @@ function parts({ giants, trees, limbs }: WorldLayout): [number[], number[]] {
     low.push(x, foot + lower, z, wider);
     high.push(x, foot + up, z, radius);
   });
-  return [low, high];
+  return ends;
 }

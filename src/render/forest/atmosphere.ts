@@ -3,7 +3,7 @@ import {
   ShaderMaterial, SphereGeometry, UniformsLib, UniformsUtils,
 } from 'three';
 import { forestConfig as config } from '../../data/forest';
-import type { WoodUniforms } from './woodLight';
+import { ON_MAP, type WoodUniforms } from './woodLight';
 
 const vec3 = (v: readonly number[]): string => `vec3(${v.map((n) => n.toFixed(5)).join(', ')})`;
 const real = (n: number): string => n.toFixed(5);
@@ -143,6 +143,7 @@ export function createShafts(wood: WoodUniforms): Mesh {
       uniform sampler2D uShade;
       uniform vec3 uSun;
       uniform float uBeamStrength;
+      ${ON_MAP}
       varying vec2 vPart;
       varying float vBright;
       varying vec3 vBeamAt;
@@ -154,7 +155,7 @@ export function createShafts(wood: WoodUniforms): Mesh {
         vec2 home = floor(cameraPosition.xz / ${real(spacing)} + ahead.xz * 2.5) + cell;
         float a = hash(home), b = hash(home + 7.7), c = hash(home + 3.1);
         vec2 foot = (home + vec2(a, b)) * ${real(spacing)};
-        float blocked = texture2D(uShade, foot / 160.0 + 0.5).r * 40.0;
+        float blocked = texture2D(uShade, onMap(foot)).r * 40.0;
         vec3 at = vec3(foot.x, -1.0, foot.y) + sun * (position.y + 0.5) * ${real(length)} * (0.8 + 0.5 * c);
         vec3 toEye = cameraPosition - at;
         float far = length(toEye);
@@ -173,13 +174,14 @@ export function createShafts(wood: WoodUniforms): Mesh {
       uniform sampler2D uShade;
       uniform float uAdded;
       uniform vec2 uSlant;
+      ${ON_MAP}
       uniform vec3 uBeam;
       varying vec2 vPart;
       varying float vBright;
       varying vec3 vBeamAt;
       float open(vec2 off) {
         vec2 foot = vBeamAt.xz - uSlant * vBeamAt.y + off;
-        return 1.0 - smoothstep(-0.5, 1.5, texture2D(uShade, foot / 160.0 + 0.5).r * 40.0 - vBeamAt.y);
+        return 1.0 - smoothstep(-0.5, 1.5, texture2D(uShade, onMap(foot)).r * 40.0 - vBeamAt.y);
       }
       void main() {
         // No beam in the shade of a trunk, so none can cut through one.

@@ -1,7 +1,7 @@
 import { MathUtils, Quaternion, Vector3 } from 'three';
 import { type Coat, wildlifeConfig } from '../data/wildlife';
 import { limbPoint } from '../world/limb';
-import type { Stem } from '../world/stem';
+import type { Stem, Stems } from '../world/stem';
 import { between, type Dweller, ease, face, pick, type Watcher } from './animal';
 import type { Places } from './places';
 
@@ -46,15 +46,15 @@ export class Squirrel implements Dweller {
   private refuge = 0;
   private speed = 0;
 
-  constructor(private readonly random: () => number, private readonly places: Places, private readonly trees: readonly Stem[], private readonly taken: (tree: Stem) => boolean) {
-    this.tree = trees[0] as Stem;
+  constructor(private readonly random: () => number, private readonly places: Places, private readonly stems: Stems, private readonly taken: (tree: Stem) => boolean) {
+    this.tree = stems.trees[0] as Stem;
     this.coat = pick(random, config.coats);
     this.wait = 1 + random() * 4;
   }
 
   settle(x: number, z: number): boolean {
     const { random } = this;
-    const near = this.trees.filter(({ foot, data }) => data.climbable && Math.hypot(foot.x - x, foot.z - z) < 6);
+    const near = [...this.stems.trees, ...this.stems.giants].filter(({ foot, data }) => data.climbable && Math.hypot(foot.x - x, foot.z - z) < 6);
     const tree = near.length ? pick(random, near) : null;
     if (!tree || this.taken(tree)) return false;
     const spots = findSpots(random, this.places, tree);

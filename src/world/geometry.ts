@@ -1,6 +1,7 @@
 import { BufferGeometry, Float32BufferAttribute, IcosahedronGeometry, Vector3 } from 'three';
 import type { Limb } from './limb';
-import { GROUND_SEGMENTS, GROUND_SIZE, rollingHeight } from './layout';
+import { worldConfig } from '../data/world';
+import { GROUND_SEGMENTS, GROUND_SIZE, groundHeight, rollingHeight } from './layout';
 import { shapeGround, waterLevel } from './river';
 
 /** How many times finer the ground is along the river. */
@@ -86,6 +87,35 @@ export function createGroundGeometry(river = true): BufferGeometry {
   geometry.setAttribute('level', new Float32BufferAttribute(levels, 1));
   geometry.setIndex(index);
   geometry.computeVertexNormals();
+  return geometry;
+}
+
+/** One square of the ground beyond the first wood, on the same grid as the ground above, so they meet without a seam. */
+export function createPieceGeometry(ix: number, iz: number): BufferGeometry {
+  const cell = GROUND_SIZE / GROUND_SEGMENTS;
+  const across = worldConfig.piece / cell;
+  const row = across + 1;
+  const at = (n: number): number => Math.fround(n * cell);
+  // One more all round, so that the light falls the same on both sides of a join.
+  const heights = Float32Array.from({ length: (row + 2) ** 2 }, (_, i) => groundHeight(at(ix * across + (i % (row + 2)) - 1), at(iz * across + Math.floor(i / (row + 2)) - 1)));
+  const height = (i: number, k: number): number => heights[(k + 1) * (row + 2) + i + 1] as number;
+  const [positions, normals, levels, index]: [number[], number[], number[], number[]] = [[], [], [], []];
+  const normal = new Vector3();
+  for (let k = 0; k < row; k++) {
+    for (let i = 0; i < row; i++) {
+      positions.push(at(ix * across + i), height(i, k), at(iz * across + k));
+      normals.push(...normal.set(height(i - 1, k) - height(i + 1, k), cell * 2, height(i, k - 1) - height(i, k + 1)).normalize().toArray());
+      levels.push(height(i, k) - 0.6);
+      if (i === across || k === across) continue;
+      const a = k * row + i;
+      index.push(a, a + row, a + 1, a + row, a + row + 1, a + 1);
+    }
+  }
+  const geometry = new BufferGeometry();
+  geometry.setAttribute('position', new Float32BufferAttribute(positions, 3));
+  geometry.setAttribute('normal', new Float32BufferAttribute(normals, 3));
+  geometry.setAttribute('level', new Float32BufferAttribute(levels, 1));
+  geometry.setIndex(index);
   return geometry;
 }
 

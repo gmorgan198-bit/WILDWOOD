@@ -4,7 +4,6 @@ import {
 } from 'three';
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
 import { finishConfig as config } from '../data/finish';
-import { GROUND_SIZE } from '../world/layout';
 import { sunlight, type WoodUniforms } from './forest/woodLight';
 
 const real = (n: number): string => n.toFixed(5);
@@ -189,7 +188,7 @@ const airShader = /* glsl */ `
   /** Only the wider gaps between the leaves let a beam through that stands out in the air. */
   float beam(vec3 at) {
     vec2 foot = at.xz - uSlant * at.y;
-    float clear = 1.0 - smoothstep(0.0, 1.5, texture2D(uShade, foot / ${real(GROUND_SIZE)} + 0.5).r * 40.0 - at.y);
+    float clear = 1.0 - smoothstep(0.0, 1.5, texture2D(uShade, onMap(foot)).r * 40.0 - at.y);
     vec2 drift = vec2(sin(uWind * 0.31), cos(uWind * 0.23)) * 0.0035;
     float gaps = texture2D(uNoise, foot * 0.034 + drift).b * 0.55 + texture2D(uNoise, foot * 0.13 - drift * 2.6).b * 0.45;
     return clear * (0.015 + smoothstep(0.545, 0.6, gaps));
