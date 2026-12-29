@@ -1,7 +1,11 @@
-import { type BufferGeometry, Color, DynamicDrawUsage, type Frustum, InstancedMesh, type Material, type Matrix4, Sphere, Vector3 } from 'three';
+import { Box3, type BufferGeometry, Color, DynamicDrawUsage, type Frustum, InstancedBufferAttribute, InstancedMesh, type Material, type Matrix4, Sphere, Vector3 } from 'three';
 
 export interface Planted { matrix: Matrix4; colour?: Color }
-interface Cell { first: number; count: number; sphere: Sphere }
+interface Cell { id: number; count: number; matrices: Float32Array; colours: Float32Array; sphere: Sphere }
+/** Things planted together, such as those in one piece of the world. `sphere` is round them all. */
+interface Bed { cells: Cell[]; sphere: Sphere }
+
+const WHITE = new Color(1, 1, 1);
 
 /**
  * Many copies of one thing in one draw call. The world is divided into squares, and only those in
@@ -9,13 +13,26 @@ interface Cell { first: number; count: number; sphere: Sphere }
  */
 export class Scatter {
   readonly mesh: InstancedMesh;
-  private readonly cells: Cell[] = [];
-  private readonly matrices: Float32Array;
-  private readonly colours: Float32Array;
+  private readonly beds = new Set<Bed>();
+  private room: number;
+  private made = 0;
   private shown = '';
 
   /** @param size of each square. @param height and spread around the things in it. */
-  constructor(geometry: BufferGeometry, material: Material, things: readonly Planted[], size: number, height: number, spread: number) {
+  constructor(geometry: BufferGeometry, material: Material, things: readonly Planted[], private readonly size: number, private readonly height: number, private readonly spread: number) {
+    this.room = Math.max(things.length, 64);
+    this.mesh = new InstancedMesh(geometry, material, this.room);
+    this.mesh.frustumCulled = false;
+    this.mesh.setColorAt(0, WHITE);
+    this.mesh.instanceMatrix.setUsage(DynamicDrawUsage);
+    this.mesh.count = 0;
+    this.add(things);
+  }
+
+  /** Plants more. What it returns takes them away again. */
+  add(things: readonly Planted[]): () => void {
+    if (!things.length) return () => {};
+    const { size, height, spread } = this;
     const squares = new Map<string, Planted[]>();
     const at = new Vector3();
     for (const thing of things) {
@@ -25,49 +42,63 @@ export class Scatter {
       if (square) square.push(thing);
       else squares.set(key, [thing]);
     }
-    this.matrices = new Float32Array(things.length * 16);
-    this.colours = new Float32Array(things.length * 3);
-    this.mesh = new InstancedMesh(geometry, material, Math.max(things.length, 1));
-    this.mesh.frustumCulled = false;
-    this.mesh.instanceMatrix.setUsage(DynamicDrawUsage);
-    this.mesh.setColorAt(0, new Color(1, 1, 1));
-    const white = new Color(1, 1, 1);
-    let next = 0;
-    for (const square of squares.values()) {
-      const cell: Cell = { first: next, count: square.length, sphere: new Sphere() };
-      const points: Vector3[] = [];
-      for (const { matrix, colour } of square) {
-        matrix.toArray(this.matrices, next * 16);
-        (colour ?? white).toArray(this.colours, next * 3);
+    const every: Vector3[] = [];
+    const cells = [...squares.values()].map((square): Cell => {
+      const cell: Cell = { id: this.made++, count: square.length, matrices: new Float32Array(square.length * 16), colours: new Float32Array(square.length * 3), sphere: new Sphere() };
+      const box = new Box3();
+      square.forEach(({ matrix, colour }, i) => {
+        matrix.toArray(cell.matrices, i * 16);
+        (colour ?? WHITE).toArray(cell.colours, i * 3);
+        box.expandByPoint(at.setFromMatrixPosition(matrix));
+        at.y += height;
+        box.expandByPoint(at);
+      });
+      box.getCenter(cell.sphere.center);
+      let far = 0;
+      for (const { matrix } of square) {
         at.setFromMatrixPosition(matrix);
-        points.push(at.clone(), at.clone().setY(at.y + height));
-        next++;
+        far = Math.max(far, cell.sphere.center.distanceToSquared(at));
+        at.y += height;
+        far = Math.max(far, cell.sphere.center.distanceToSquared(at));
       }
-      cell.sphere.setFromPoints(points).radius += spread;
-      this.cells.push(cell);
-    }
-    this.mesh.count = 0;
+      cell.sphere.radius = Math.sqrt(far) + spread;
+      every.push(cell.sphere.center);
+      return cell;
+    });
+    const bed: Bed = { cells, sphere: new Sphere().setFromPoints(every) };
+    this.beds.add(bed);
+    return () => {
+      this.beds.delete(bed);
+    };
   }
 
   /** Shows squares in view whose middle is between two distances. No frustum shows all round. */
   update(eye: Vector3, frustum: Frustum | null, near: number, far: number, share = 1): void {
-    const seen = this.cells.filter(({ sphere }) => {
-      const away = Math.hypot(sphere.center.x - eye.x, sphere.center.z - eye.z);
-      return away >= near && away < far && (!frustum || frustum.intersectsSphere(sphere));
-    });
-    const now = `${share}|${seen.map(({ first }) => first).join()}`;
+    const seen: Cell[] = [];
+    let [now, count] = [`${share}|`, 0];
+    for (const { cells, sphere: { center, radius } } of this.beds) {
+      if (Math.hypot(center.x - eye.x, center.z - eye.z) - radius >= far) continue;
+      for (const cell of cells) {
+        const away = Math.hypot(cell.sphere.center.x - eye.x, cell.sphere.center.z - eye.z);
+        if (away < near || away >= far || (frustum && !frustum.intersectsSphere(cell.sphere))) continue;
+        seen.push(cell);
+        now += `${cell.id},`;
+        count += Math.ceil(cell.count * share);
+      }
+    }
     if (now === this.shown) {
       this.mesh.visible = this.mesh.count > 0;
       return;
     }
     this.shown = now;
+    if (count > this.room) this.grow(Math.ceil(count * 1.4));
     const matrix = this.mesh.instanceMatrix;
     const colour = this.mesh.instanceColor;
-    let count = 0;
+    count = 0;
     for (const cell of seen) {
       const take = Math.ceil(cell.count * share);
-      matrix.array.set(this.matrices.subarray(cell.first * 16, (cell.first + take) * 16), count * 16);
-      colour?.array.set(this.colours.subarray(cell.first * 3, (cell.first + take) * 3), count * 3);
+      matrix.array.set(take === cell.count ? cell.matrices : cell.matrices.subarray(0, take * 16), count * 16);
+      colour?.array.set(take === cell.count ? cell.colours : cell.colours.subarray(0, take * 3), count * 3);
       count += take;
     }
     this.mesh.count = count;
@@ -78,5 +109,14 @@ export class Scatter {
       attribute.addUpdateRange(0, count * width);
       attribute.needsUpdate = true;
     }
+  }
+
+  /** Makes room for more at once than ever before. */
+  private grow(room: number): void {
+    const { mesh } = this;
+    mesh.dispose(); // Gives back the old room. The mesh itself carries on.
+    this.room = room;
+    mesh.instanceMatrix = new InstancedBufferAttribute(new Float32Array(room * 16), 16).setUsage(DynamicDrawUsage) as typeof mesh.instanceMatrix;
+    mesh.instanceColor = new InstancedBufferAttribute(new Float32Array(room * 3), 3);
   }
 }

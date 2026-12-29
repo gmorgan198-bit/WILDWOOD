@@ -35,10 +35,9 @@ export class Wildlife {
     const { random } = this;
     const places = new Places(physics, limbs, stems.giants);
     const all = <T>(count: number, make: () => T): T[] => Array.from({ length: count }, make);
-    const trees = [...stems.trees, ...stems.giants];
     const taken = (tree: Stem): boolean => this.squirrels.some((other) => other.awake && Math.hypot(other.tree.foot.x - tree.foot.x, other.tree.foot.z - tree.foot.z) < config.squirrels.apart);
     this.birds = all(config.birds.count, () => new Bird(random, places));
-    this.squirrels = all(config.squirrels.count, () => new Squirrel(random, places, trees, taken));
+    this.squirrels = all(config.squirrels.count, () => new Squirrel(random, places, stems, taken));
     this.butterflies = all(config.butterflies.count, () => new Butterfly(random, places));
     this.dragonflies = all(config.dragonflies.count, () => new Dragonfly(random, places));
     this.soarers = createSoarers(random);
@@ -67,6 +66,7 @@ export class Wildlife {
       }
     }
     for (const [i, soarer] of this.soarers.entries()) {
+      soarer.keepOver(creature);
       soarer.grown = MathUtils.clamp(soarer.grown + (i < Math.round(this.soarers.length * share) ? step : -step) * 0.3, 0, 1);
       soarer.awake = soarer.grown > 0;
       soarer.update(this.watcher, step);

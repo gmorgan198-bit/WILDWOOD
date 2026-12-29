@@ -30,6 +30,8 @@ try {
   const stems = createStems(layout);
   const index = new LimbIndex([...limbs, ...stems.trees, ...stems.giants]);
   const physics = await PhysicsWorld.create(layout, limbs, stems);
+  // The land as it was is only the first wood, with nothing beyond it to come down on.
+  (await load('/src/data/movement.ts')).movementConfig.worldRadius = 60;
   const DT = 1 / 60;
   const still = { x: 0, z: 0, sprint: false, jumpHeld: false, jumpPressed: false, actionPressed: false, stickX: 0, stickY: 0, viewYaw: 0 };
   const spawn = (x = 0, z = 0, y = 3) => new CharacterMovement(physics, new Vector3(x, y, z), index);

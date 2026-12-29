@@ -1,8 +1,9 @@
 import {
-  Color, DoubleSide, Euler, Frustum, Group, InstancedMesh, MathUtils, Matrix4, Mesh, MeshStandardMaterial, type Object3D,
-  type PerspectiveCamera, type Scene, Vector3,
+  Color, DoubleSide, Frustum, Group, InstancedMesh, MathUtils, Matrix4, Mesh, MeshStandardMaterial, type Object3D,
+  type PerspectiveCamera, type Scene, Vector2, Vector3,
 } from 'three';
 import { forestConfig as config, type Quality, qualityLevels } from '../../data/forest';
+import { worldConfig } from '../../data/world';
 import { CLIMBED, GREAT_TREES } from '../../world/canopy';
 import { patches, toCrag, undergrowth } from '../../world/forest';
 import { createLimbGeometry } from '../../world/geometry';
@@ -11,21 +12,27 @@ import { groundHeight, nearCrag, seededRandom, type WorldLayout } from '../../wo
 import type { Limb } from '../../world/limb';
 import { nearRiver } from '../../world/river';
 import { SLIM } from '../../world/slim';
+import type { Wilds } from '../../world/wild';
 import type { DaylightUniforms } from '../daylight';
 import { createShafts, createSky } from './atmosphere';
 import { cragFerns, CragMesh } from './cragMesh';
 import { Drift } from './drift';
 import { createBarkPictures, createLeafPicture, createLitterPicture } from './pictures';
+import { GroundMaps } from './groundMaps';
+import { type PlantKind, plantKinds } from './plantKinds';
+import { giantCrown, giantTrunk, mossOn, place, plant, rockOf, roots, slimCrown, slimTrunk, takenBy } from './planting';
 import { type Planted, Scatter } from './scatter';
 import * as shapes from './shapes';
 import { ShadeMap } from './shadeMap';
-import { createFloorMap, createNoise, isWoodland, type Kind, plantShadow, woodland, type WoodOptions, type WoodUniforms } from './woodLight';
+import { type Kinds, type Shapes, WildForest } from './wildForest';
+import { createNoise, isWoodland, type Kind, plantShadow, woodland, type WoodOptions, type WoodUniforms } from './woodLight';
 
 /** `rich` layers are only drawn on the setting with everything. */
 interface Layer { scatter: Scatter; near: number; far: number; thin?: boolean; rich?: boolean }
 
 const { lerp } = MathUtils;
-const UP = new Vector3(0, 1, 0);
+/** The first wood is out of sight from this far beyond its edge. */
+const GONE = 105;
 
 /** Everything that grows, and how it is lit. Reads the layout; nothing here can be collided with. */
 export class Forest {
@@ -33,6 +40,13 @@ export class Forest {
   readonly wood: MeshStandardMaterial;
   readonly ground: MeshStandardMaterial;
   private readonly node = new Group();
+  /** What is only in the first wood. */
+  private readonly home = new Group();
+  /** The land beyond it. */
+  readonly wild: WildForest;
+  private readonly maps: GroundMaps;
+  /** The middle of the pictures of the ground. */
+  private readonly middle = new Vector2();
   readonly shared: WoodUniforms;
   /** To be drawn again whenever the sun has moved. */
   readonly shade: ShadeMap;
@@ -46,26 +60,27 @@ export class Forest {
   private readonly view = new Matrix4();
   private level = qualityLevels.medium;
 
-  constructor(scene: Scene, private readonly layout: WorldLayout, limbs: readonly Limb[], daylight: DaylightUniforms) {
-    this.shade = new ShadeMap(layout, daylight);
+  constructor(scene: Scene, private readonly layout: WorldLayout, wilds: Wilds, limbs: readonly Limb[], daylight: DaylightUniforms) {
+    const uMiddle = { value: this.middle };
+    this.shade = new ShadeMap(layout, daylight.uSlant, uMiddle);
+    this.maps = new GroundMaps(layout, wilds, this.middle);
     this.shared = {
-      ...daylight, uShade: { value: this.shade.texture }, uFloor: { value: createFloorMap(layout) }, uNoise: { value: createNoise() },
+      ...daylight, uMiddle, uShade: { value: this.shade.texture }, uFloor: { value: this.maps.floorPicture }, uNoise: { value: createNoise() },
       uWind: { value: 0 }, uBody: { value: new Vector3() }, uReach: { value: 30 }, uEye: { value: new Vector3() }, uAdded: { value: 1 },
     };
     this.stone = this.teach(new MeshStandardMaterial({ color: 0x77776f, roughness: 0.92 }), { kind: 'stone', moss: 0.5 });
     this.wood = this.barkOf(0xb9a892, 0.5);
     this.ground = this.teach(new MeshStandardMaterial({ map: createLitterPicture(), roughness: 1 }), { kind: 'ground' });
     this.shafts = createShafts(this.shared);
-    this.drift = new Drift(this.shared);
-    this.addGiants();
-    this.addSlim();
+    this.drift = new Drift(this.shared, this.maps.heightPicture);
+    const [giants, slim] = [this.addGiants(), this.addSlim()];
     this.addClimbing(limbs);
     this.addStill();
     this.crag = new CragMesh(this.stone);
-    this.node.add(this.crag.node);
-    this.addUndergrowth();
-    this.addMoss();
-    this.node.add(createSky(this.shared), this.shafts, this.drift.node);
+    this.home.add(this.crag.node);
+    const kinds: Kinds = { ...giants, ...slim, ...this.addUndergrowth(), moss: this.addMoss(), rocks: this.addRocks() };
+    this.wild = new WildForest(wilds, kinds, this.shade, this.maps, this.ground, this.barkOf(0xb9a892, 0.62));
+    this.node.add(this.home, this.wild.node, createSky(this.shared), this.shafts, this.drift.node);
     scene.add(this.node);
   }
 
@@ -94,43 +109,51 @@ export class Forest {
     });
   }
 
-  private layer(scatter: Scatter, near: number, far: number, thin = false, rich = false): void {
+  private layer(scatter: Scatter, near: number, far: number, thin = false, rich = false): Scatter {
     scatter.mesh.receiveShadow = true;
     this.layers.push({ scatter, near, far, thin, rich });
     this.node.add(scatter.mesh);
+    return scatter;
   }
 
-  private addGiants(): void {
+  private addGiants(): Pick<Kinds, 'giantTrunks' | 'giantCrowns' | 'roots'> {
     const { giants, trees, limbs } = this.layout;
-    const tint = (n: number): Color => new Color().setHSL(0.045 + n * 0.03, 0.12, 0.72 + n * 0.2);
-    const trunks = giants.map(({ x, y, z, radius, tall, yaw, tint: n }): Planted => ({ matrix: place(x, y, z, yaw, radius, tall, radius), colour: tint(n) }));
-    const crowns = giants.map(({ x, y, z, tall, yaw, tint: n }): Planted => ({ matrix: place(x, y, z, yaw, 1, tall, 1), colour: new Color().setHSL(0.27, 0.12, 0.6 + n * 0.25) }));
+    const [trunks, crowns] = [giants.map(giantTrunk), giants.map(giantCrown)];
     const bark = this.barkOf(0xffffff, 0.5);
     const leaf = this.leaf(false);
     const trunk = (up: number): number => giantRadius(0.6, up);
-    const add = (geometry: ReturnType<typeof shapes.fern>, material: MeshStandardMaterial, things: Planted[], near: number, far: number): void =>
+    const add = (geometry: ReturnType<typeof shapes.fern>, material: MeshStandardMaterial, things: Planted[], near: number, far: number): Scatter =>
       this.layer(new Scatter(geometry, material, things, 9, 34, 5), near, far);
-    add(shapes.giantTrunk(56, shapes.giantHeights.near), bark, trunks, 0, 26);
-    add(shapes.giantTrunk(15, shapes.giantHeights.far), bark, trunks, 26, 95);
-    const small = (x: number, y: number, z: number, size: number): Planted => ({ matrix: place(x, y, z, x * 7 + z, size, size, size), colour: tint(0.5) });
-    add(shapes.giantRoots(), bark, [
-      ...trunks, ...trees.map(({ x, y, z, scale }) => small(x, y, z, 0.27 * scale)),
-      ...limbs.flatMap(({ kind, points: [foot] }) => (kind === 'trunk' && foot ? [small(foot[0], groundHeight(foot[0], foot[2]), foot[2], foot[3] * 0.92)] : [])),
-    ], 0, 20);
-    add(shapes.conifer(58, 2, 9, GIANT_HEIGHT, 5.8, trunk, 6, 4), leaf, crowns, 0, 34);
-    add(shapes.conifer(34, 1, 10, GIANT_HEIGHT, 6.4, trunk, 0, 4), leaf, crowns, 34, 95);
+    return {
+      giantTrunks: [add(shapes.giantTrunk(56, shapes.giantHeights.near), bark, trunks, 0, 26), add(shapes.giantTrunk(15, shapes.giantHeights.far), bark, trunks, 26, 95)],
+      roots: [add(shapes.giantRoots(), bark, [
+        ...trunks, ...trees.map(({ x, y, z, scale }) => roots(x, y, z, 0.27 * scale)),
+        ...limbs.flatMap(({ kind, points: [foot] }) => (kind === 'trunk' && foot ? [roots(foot[0], groundHeight(foot[0], foot[2]), foot[2], foot[3] * 0.92)] : [])),
+      ], 0, 20)],
+      giantCrowns: [add(shapes.conifer(58, 2, 9, GIANT_HEIGHT, 5.8, trunk, 6, 4), leaf, crowns, 0, 34), add(shapes.conifer(34, 1, 10, GIANT_HEIGHT, 6.4, trunk, 0, 4), leaf, crowns, 34, 95)],
+    };
   }
 
-  private addSlim(): void {
+  private addSlim(): Pick<Kinds, 'slimTrunks' | 'slimCrowns'> {
     const { trees } = this.layout;
-    const things = trees.map(({ x, y, z, scale, yaw, tint }): Planted => ({ matrix: place(x, y, z, yaw, scale, scale, scale), colour: new Color().setHSL(0.09, 0.08, 0.5 + tint * 0.25) }));
-    const crowns = things.map(({ matrix }, i): Planted => ({ matrix, colour: new Color().setHSL(0.24, 0.16, 0.72 + (trees[i]?.tint ?? 0) * 0.26) }));
+    const crowns = trees.map(slimCrown);
     const trunk = (up: number): number => SLIM.radius * (1 - (0.8 * up) / SLIM.height);
-    const bark = this.barkOf(0xffffff, 0.42);
     const leaf = this.leaf(false);
-    this.layer(new Scatter(shapes.slimTrunk(12), bark, things, 9, 20, 2), 0, 80);
-    this.layer(new Scatter(shapes.conifer(34, 2, 3.6, SLIM.height, 2.1, trunk, 4, 8), leaf, crowns, 9, 20, 3), 0, 26);
-    this.layer(new Scatter(shapes.conifer(18, 1, 3.6, SLIM.height, 2.5, trunk, 0, 8), leaf, crowns, 9, 20, 3), 26, 80);
+    return {
+      slimTrunks: [this.layer(new Scatter(shapes.slimTrunk(12), this.barkOf(0xffffff, 0.42), trees.map(slimTrunk), 9, 20, 2), 0, 80)],
+      slimCrowns: [
+        this.layer(new Scatter(shapes.conifer(34, 2, 3.6, SLIM.height, 2.1, trunk, 4, 8), leaf, crowns, 9, 20, 3), 0, 26),
+        this.layer(new Scatter(shapes.conifer(18, 1, 3.6, SLIM.height, 2.5, trunk, 0, 8), leaf, crowns, 9, 20, 3), 26, 80),
+      ],
+    };
+  }
+
+  private addRocks(): Shapes {
+    const things = this.layout.rocks.map(rockOf);
+    // Spread wide, as the shadow of one just out of view may be in it.
+    const rocks = [this.layer(new Scatter(shapes.wornRock(5), this.stone, things, 9, 1, 6), 0, 28), this.layer(new Scatter(shapes.wornRock(3), this.stone, things, 9, 1, 6), 28, 80)];
+    for (const { mesh } of rocks) mesh.castShadow = true;
+    return rocks;
   }
 
   /** The climbing trees. Leaves grow past where the creature climbs, so they never hide it. */
@@ -179,36 +202,29 @@ export class Forest {
     for (let i = 0; i < sprays.length; i++) spray.setColorAt(i, tint.setHSL(lerp(0.2, 0.27, random()), 0.16, lerp(0.75, 0.98, random())));
     (all[1] as InstancedMesh).setColorAt(0, tint.set(0xffffff));
     for (const mesh of [...barks, ...all]) mesh.castShadow = mesh.receiveShadow = true;
-    this.node.add(...barks, ...all);
+    this.home.add(...barks, ...all);
     // Crowns begin above the highest place a great tree can be climbed to.
     const crowns = GREAT_TREES.map(({ x, z, height }): Planted => ({ matrix: place(x, groundHeight(x, z), z, x, 1, height / 27, 1), colour: new Color().setHSL(0.25, 0.14, 0.82) }));
     const inside = (up: number): number => lerp(0.7, 0.12, up / 27);
     this.layer(new Scatter(shapes.conifer(64, 2, 27 * CLIMBED + 1.2, 27.5, 6.4, inside, 0, 14), leaf, crowns, 9, 30, 6), 0, 95);
   }
 
-  /** Rocks, fallen trunks and the course. */
+  /** Fallen trunks. */
   private addStill(): void {
-    const { rocks, logs } = this.layout;
-    const stones = still(shapes.wornRock(5), this.stone, rocks.map(({ x, y, z, size, turn: [a, b, c] }) => {
-      const matrix = new Matrix4().makeRotationFromEuler(new Euler(a, b, c));
-      return matrix.scale(new Vector3(...size)).setPosition(x, y, z);
-    }));
-    const fallen = new Mesh(shapes.fallenLogs(logs), this.barkOf(0xb9a892, 0.62));
-    for (const mesh of [stones, fallen]) mesh.castShadow = mesh.receiveShadow = true;
-    this.node.add(stones, fallen);
+    const fallen = new Mesh(shapes.fallenLogs(this.layout.logs), this.barkOf(0xb9a892, 0.62));
+    fallen.castShadow = fallen.receiveShadow = true;
+    this.home.add(fallen);
   }
 
-  private addUndergrowth(): void {
+  private addUndergrowth(): Pick<Kinds, keyof typeof plantKinds> {
     const random = seededRandom(41);
     const { giants, trees, rocks, logs, limbs } = this.layout;
+    const { trees: byTrees, rocks: byRocks, logs: byLogs } = takenBy({ giants, trees, rocks, logs });
     const taken = [
-      ...giants.map(({ x, z, radius }) => ({ x, z, r: radius * 1.75 })), ...trees.map(({ x, z }) => ({ x, z, r: 0.45 })),
-      ...rocks.map(({ x, z, size }) => ({ x, z, r: Math.max(size[0], size[2]) * 0.5 })),
-      ...limbs.flatMap(({ kind, points: [foot] }) => (kind === 'trunk' && foot ? [{ x: foot[0], z: foot[2], r: foot[3] * 1.15 }] : [])),
-      ...logs.flatMap(({ position: [x, , z], length, radius, yaw }) => [-0.4, -0.2, 0, 0.2, 0.4].map((k) => ({ x: x + Math.cos(yaw) * length * k, z: z - Math.sin(yaw) * length * k, r: radius + 0.25 }))),
+      ...byTrees, ...byRocks, ...limbs.flatMap(({ kind, points: [foot] }) => (kind === 'trunk' && foot ? [{ x: foot[0], z: foot[2], r: foot[3] * 1.15 }] : [])), ...byLogs,
     ];
     /** Tries places, more likely where growth is thick, and in drifts of the same plant. */
-    const sow = (count: number, thickest: number, salt: number, size: [number, number], light: [number, number], least = 0.45): Planted[] => {
+    const sow = ({ count, thickest, least, salt, size, light }: PlantKind): Planted[] => {
       const found: Planted[] = [];
       for (let tries = 0; tries < count * 12 && found.length < count; tries++) {
         // Many crowd round the feet of the great trees.
@@ -220,10 +236,7 @@ export class Forest {
         const drift = MathUtils.smoothstep(patches(x + salt, z - salt * 0.7), -0.7, 0.5);
         if (growth < least || random() > Math.max(growth, least * 3) * lerp(0.3, 1, drift) * thickest || nearRiver(x, z, 0.5)) continue;
         if (taken.some((spot) => Math.hypot(x - spot.x, z - spot.z) < spot.r)) continue;
-        const scale = lerp(...size, random()) * lerp(0.7, 1, growth);
-        const y = groundHeight(x, z) - 0.03;
-        const tilt = new Vector3(groundHeight(x - 0.3, z) - groundHeight(x + 0.3, z), 0.6, groundHeight(x, z - 0.3) - groundHeight(x, z + 0.3)).normalize().lerp(UP, 0.4).normalize();
-        found.push({ matrix: place(x, y, z, random() * 7, scale, scale * lerp(0.85, 1.15, random()), scale, tilt), colour: new Color().setHSL(lerp(0.18, 0.27, random()), 0.2, lerp(...light, random())) });
+        found.push(plant(random, x, z, growth, size, light));
       }
       // The crag and the way to it came last. Clearing them afterwards leaves everything else where it was.
       return found.filter(({ matrix: { elements } }) => {
@@ -232,59 +245,33 @@ export class Forest {
       });
     };
     const leaf = this.leaf(true);
-    const { plants } = config;
-    const ferns = sow(plants.ferns, 1, 0, [0.42, 1.05], [0.62, 0.95]);
-    this.layer(new Scatter(shapes.fern(13, 4), leaf, ferns, 5, 0.6, 1), 0, 13, true);
-    this.layer(new Scatter(shapes.fern(6, 2), leaf, ferns, 5, 0.6, 1), 13, Infinity, true);
-    this.layer(new Scatter(shapes.shrub(), leaf, sow(plants.shrubs, 0.7, 17, [0.45, 0.95], [0.6, 0.85]), 5, 1, 1), 0, Infinity, true);
-    this.layer(new Scatter(shapes.sorrel(), leaf, sow(plants.sorrel, 1, 31, [0.7, 1.4], [0.65, 0.95]), 5, 0.1, 0.6), 0, Infinity, true);
+    const ferns = sow(plantKinds.ferns);
+    const made = {} as Record<keyof typeof plantKinds, Shapes>;
+    made.ferns = [this.layer(new Scatter(shapes.fern(13, 4), leaf, ferns, 5, 0.6, 1), 0, 13, true), this.layer(new Scatter(shapes.fern(6, 2), leaf, ferns, 5, 0.6, 1), 13, Infinity, true)];
+    made.shrubs = [this.layer(new Scatter(shapes.shrub(), leaf, sow(plantKinds.shrubs), 5, 1, 1), 0, Infinity, true)];
+    made.sorrel = [this.layer(new Scatter(shapes.sorrel(), leaf, sow(plantKinds.sorrel), 5, 0.1, 0.6), 0, Infinity, true)];
     const ledges = cragFerns();
     this.layer(new Scatter(shapes.fern(13, 4), leaf, ledges, 5, 0.6, 7), 0, 16, true);
     this.layer(new Scatter(shapes.fern(6, 2), leaf, ledges, 5, 0.6, 7), 16, Infinity, true);
     // Everything below is only for the setting with everything.
-    const more = sow(plants.moreFerns, 1, 5, [0.55, 1.45], [0.62, 0.95]);
-    this.layer(new Scatter(shapes.fern(15, 5), leaf, more, 5, 0.9, 1.3), 0, 8, true, true);
-    this.layer(new Scatter(shapes.fern(8, 3), leaf, more, 5, 0.9, 1.3), 8, Infinity, true, true);
-    const lawn = sow(plants.grass, 1.6, 53, [0.6, 1.5], [0.7, 1], 0.12);
-    this.layer(new Scatter(shapes.grass(26), leaf, lawn, 4, 0.3, 0.5), 0, 7, true, true);
-    this.layer(new Scatter(shapes.grass(9), leaf, lawn, 4, 0.3, 0.5), 7, 15, true, true);
+    const more = sow(plantKinds.moreFerns);
+    made.moreFerns = [this.layer(new Scatter(shapes.fern(15, 5), leaf, more, 5, 0.9, 1.3), 0, 8, true, true), this.layer(new Scatter(shapes.fern(8, 3), leaf, more, 5, 0.9, 1.3), 8, Infinity, true, true)];
+    const lawn = sow(plantKinds.grass);
+    made.grass = [this.layer(new Scatter(shapes.grass(26), leaf, lawn, 4, 0.3, 0.5), 0, 7, true, true), this.layer(new Scatter(shapes.grass(9), leaf, lawn, 4, 0.3, 0.5), 7, 15, true, true)];
     const shadow = plantShadow(leaf, this.shared);
     for (const { scatter, thin, near } of this.layers) if (thin && near === 0) scatter.mesh.customDepthMaterial = shadow;
+    return made;
   }
 
-  /** Shaggy moss on the shaded and leaning sides of the great trunks, thickest at the foot. */
-  private addMoss(): void {
+  private addMoss(): Shapes {
     const random = seededRandom(77);
-    const [out, up, side] = [new Vector3(), new Vector3(), new Vector3()];
-    const tufts: Planted[] = [];
-    const tint = (): Color => new Color().setHSL(lerp(0.19, 0.24, random()), 0.5, lerp(0.8, 1, random()));
-    const add = (x: number, y: number, z: number, size: number): void => {
-      side.crossVectors(UP, out).normalize();
-      up.crossVectors(out, side).normalize();
-      tufts.push({ matrix: new Matrix4().makeBasis(side, up, out).scale(new Vector3(size, size, size)).setPosition(x, y, z), colour: tint() });
-    };
-    for (const { x, y, z, radius, tall, yaw } of this.layout.giants) {
-      for (let i = 0; i < 900; i++) {
-        const [angle, high] = [random() * Math.PI * 2, 6.5 * random() ** 2.1];
-        const world = angle + yaw;
-        // The same side as the flat moss drawn on the bark, and the ridges more than the folds.
-        const facing = (Math.sin(world) * -0.55 + Math.cos(world) * 0.83) * 0.5 + 0.5;
-        const ridge = giantRadius(angle, high) / giantRadius(angle + 0.3, high) + giantRadius(angle, high) / giantRadius(angle - 0.3, high) - 2;
-        if (random() > facing * 0.65 + Math.exp(-high / 1.5) * 0.4 + ridge * 0.9 - 0.12) continue;
-        const wide = giantRadius(angle, high) * radius;
-        const slope = ((giantRadius(angle, Math.max(high - 0.1, 0)) - giantRadius(angle, high + 0.1)) * radius) / (0.2 * tall);
-        const turn = (giantRadius(angle + 0.03, high) - giantRadius(angle - 0.03, high)) / 0.06 / giantRadius(angle, high);
-        out.set(Math.sin(world) - Math.cos(world) * turn, slope * 0.7, Math.cos(world) + Math.sin(world) * turn).normalize();
-        add(x + Math.sin(world) * wide, y + high * tall, z + Math.cos(world) * wide, lerp(0.26, 0.5, random()) * lerp(1, 1.35, radius / 1.75));
-      }
-    }
-    const leaf = this.leaf(true, true);
-    this.layer(new Scatter(shapes.mossTuft(), leaf, tufts, 5, 2, 0.5), 0, 13, true, true);
+    return [this.layer(new Scatter(shapes.mossTuft(), this.leaf(true, true), this.layout.giants.flatMap((giant) => mossOn(giant, random)), 5, 2, 0.5), 0, 13, true, true)];
   }
 
   setQuality(quality: Quality): void {
     this.level = qualityLevels[quality];
     this.shared.uReach.value = this.level.plantReach;
+    this.wild.setQuality(quality);
     this.shafts.visible = this.level.shafts;
     this.shared.uAdded.value = this.level.finish ? 2.2 : 1;
     this.drift.setShare(this.level.drift);
@@ -295,6 +282,17 @@ export class Forest {
   /** @param height of the picture in pixels. */
   resize(height: number): void {
     this.drift.resize(height);
+  }
+
+  /** Keeps the pictures of the ground round the creature. Call when `settled` and nothing more is being made, or often. */
+  follow(at: Vector3, settled: boolean): void {
+    const { middle } = this;
+    const { step, slack } = worldConfig.maps;
+    const moved = Math.max(Math.abs(at.x - middle.x), Math.abs(at.z - middle.y)) > slack;
+    if (!moved && !(settled && this.maps.stale)) return;
+    if (moved) middle.set(Math.round(at.x / step) * step, Math.round(at.z / step) * step);
+    this.maps.draw();
+    this.shade.again();
   }
 
   /** Shows all the trees round a place, for a picture taken in every direction. */
@@ -313,6 +311,7 @@ export class Forest {
     camera.updateMatrixWorld();
     this.frustum.setFromProjectionMatrix(this.view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     const { plants, plantReach, detail } = this.level;
+    this.home.visible = Math.hypot(camera.position.x, camera.position.z) < worldConfig.home.rest + GONE;
     this.crag.update(camera.position, this.level.crag);
     for (const { scatter, near, far, thin, rich } of this.layers) {
       if (rich && !this.level.finish) {
@@ -323,15 +322,6 @@ export class Forest {
       scatter.update(camera.position, this.frustum, near * detail, limit, thin ? plants : 1);
     }
   }
-}
-
-function place(x: number, y: number, z: number, yaw: number, sx: number, sy: number, sz: number, up = UP): Matrix4 {
-  const matrix = new Matrix4().makeRotationY(yaw);
-  if (up !== UP) {
-    const side = new Vector3(1, 0, 0).cross(up).normalize();
-    matrix.premultiply(new Matrix4().makeBasis(new Vector3().crossVectors(up, side), up, side));
-  }
-  return matrix.scale(new Vector3(sx, sy, sz)).setPosition(x, y, z);
 }
 
 function still(geometry: ReturnType<typeof shapes.fern>, material: MeshStandardMaterial, places: readonly Matrix4[]): InstancedMesh {

@@ -60,5 +60,6 @@ export const movementConfig = {
     /** Stays attached to ground that drops away by up to this much. */
     snapDistance: 0.13,
   },
-  worldRadius: 60,
+  /** The edge of the world. */
+  worldRadius: 500,
 } as const;

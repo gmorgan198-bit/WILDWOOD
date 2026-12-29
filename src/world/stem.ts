@@ -59,10 +59,10 @@ export class Stem extends Limb {
 }
 
 /** In the same order as the layout's trees and giants. */
-export interface Stems { readonly trees: readonly Stem[]; readonly giants: readonly Stem[] }
+export interface Stems { readonly trees: Stem[]; readonly giants: Stem[] }
 
 /** Every trunk in the forest that is not one of the hand-made climbing trees. */
-export function createStems({ river, trees, giants }: WorldLayout): Stems {
+export function createStems({ river, trees, giants }: Pick<WorldLayout, 'river' | 'trees' | 'giants'>): Stems {
   if (!river) return { trees: [], giants: [] };
   return {
     trees: trees.map((tree, i) => {

@@ -205,6 +205,13 @@ export class Soarer implements Animal {
     this.clock = seed * 10;
   }
 
+  /** There are always some overhead. Those left far behind are out of sight when they move on. */
+  keepOver({ x, z }: Vector3): void {
+    const { middle } = this;
+    if (Math.abs(x - middle.x) > 100) middle.x += Math.round((x - middle.x) / 160) * 160;
+    if (Math.abs(z - middle.z) > 100) middle.z += Math.round((z - middle.z) / 160) * 160;
+  }
+
   update(_watcher: Watcher, seconds: number): void {
     this.clock += seconds;
     const t = this.clock;

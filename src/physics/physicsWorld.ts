@@ -7,7 +7,9 @@ import { giantBlocks } from '../world/giant';
 import type { Limb } from '../world/limb';
 import { SLIM } from '../world/slim';
 import type { Stems } from '../world/stem';
-import { SWING_FRAME, TRUNK, type WorldLayout } from '../world/layout';
+import type { Things } from '../world/wild';
+import { type Log, type Rock, SWING_FRAME, type Tree, TRUNK, type WorldLayout } from '../world/layout';
+import type { Giant } from '../world/forest';
 
 const DOWN = { x: 0, y: -1, z: 0 };
 const NO_TURN = { x: 0, y: 0, z: 0, w: 1 };
@@ -25,9 +27,10 @@ export class PhysicsWorld {
   private constructor(
     private readonly world: RAPIER.World,
     /** Which limb a collider is part of. */
-    private readonly limbOf: ReadonlyMap<number, Limb>,
-    private readonly ground: number,
-    private readonly rocks: readonly Climbable[],
+    private readonly limbOf: Map<number, Limb>,
+    /** Every piece of the ground. */
+    private readonly grounds: Set<number>,
+    private rocks: readonly Climbable[],
   ) {}
 
   /** `stems` are the trunks of the layout's own trees, in the same order, for telling them apart. */
@@ -40,7 +43,49 @@ export class PhysicsWorld {
     addLimbs(world, limbs, limbOf);
     // One step builds the query structures. Nothing here ever moves.
     world.step();
-    return new PhysicsWorld(world, limbOf, ground, rocks);
+    return new PhysicsWorld(world, limbOf, new Set([ground]), rocks);
+  }
+
+  /** Makes one more square of the world solid, a little at a time. What it returns takes it out again. */
+  *addPiece(ground: BufferGeometry | null, { trees, giants, rocks, logs }: Things, stems: Stems): Generator<void, () => void> {
+    const { world, limbOf, grounds } = this;
+    const added: RAPIER.Collider[] = [];
+    const add: Add = (shape, x, y, z, turn) => {
+      const collider = addTo(world, shape, x, y, z, turn);
+      added.push(collider);
+      return collider;
+    };
+    const held = (collider: RAPIER.Collider, stem: Limb | undefined): void => {
+      if (stem?.data.climbable) limbOf.set(collider.handle, stem);
+    };
+    if (ground) {
+      grounds.add(add(groundShape(ground)).handle);
+      yield;
+    }
+    for (const [i, giant] of giants.entries()) {
+      addGiant(add, giant, (collider) => held(collider, stems.giants[i]));
+      yield;
+    }
+    for (const [i, tree] of trees.entries()) held(addSlender(add, tree), stems.trees[i]);
+    yield;
+    const boulders = rocks.flatMap((rock) => {
+      const collider = addRock(add, rock);
+      return rock.size[1] >= BOULDER_HEIGHT ? [climbableRock(collider, rock)] : [];
+    });
+    for (const log of logs) addLog(add, log);
+    yield;
+    this.rocks = [...this.rocks, ...boulders];
+    // Nothing is found by the queries until a step has filed it.
+    world.step();
+    return () => {
+      this.rocks = this.rocks.filter((rock) => !boulders.includes(rock));
+      for (const collider of added) {
+        limbOf.delete(collider.handle);
+        grounds.delete(collider.handle);
+        // Gone from the queries at once. The next step tidies up after it.
+        world.removeCollider(collider, false);
+      }
+    };
   }
 
   /** Distance a sphere can travel along a unit direction, or null if clear. */
@@ -75,7 +120,7 @@ export class PhysicsWorld {
   /** As `overlap`, for a climber: ignores the ground and the limb it is holding. */
   overlapBeside(limb: Limb, centre: Vector3, radius: number, normal: Vector3): number {
     const nearest = this.world.projectPoint(centre, false, undefined, undefined, undefined, undefined,
-      (collider) => collider.handle !== this.ground && this.limbOf.get(collider.handle) !== limb);
+      (collider) => !this.grounds.has(collider.handle) && this.limbOf.get(collider.handle) !== limb);
     return depthInto(nearest, centre, radius, normal);
   }
 
@@ -83,7 +128,7 @@ export class PhysicsWorld {
   roomBeside(limb: Limb, from: Vector3, direction: Vector3, radius: number, distance: number): number {
     const hit = this.world.castShape(from, NO_TURN, direction, this.ball(radius), 0, distance, true,
       undefined, undefined, undefined, undefined,
-      (collider) => collider.handle !== this.ground && this.limbOf.get(collider.handle) !== limb);
+      (collider) => !this.grounds.has(collider.handle) && this.limbOf.get(collider.handle) !== limb);
     return hit ? hit.time_of_impact : distance;
   }
 
@@ -111,7 +156,7 @@ export class PhysicsWorld {
   overlapOffRock(centre: Vector3, radius: number, normal: Vector3): number {
     const cliff = Math.hypot(centre.x - cliffConfig.x, centre.z - cliffConfig.z) < cliffConfig.reach;
     const nearest = this.world.projectPoint(centre, false, undefined, undefined, undefined, undefined,
-      (collider) => !(cliff && collider.handle === this.ground) && !this.rocks.some((rock) => rock.solid && rock.collider.handle === collider.handle));
+      (collider) => !(cliff && this.grounds.has(collider.handle)) && !this.rocks.some((rock) => rock.solid && rock.collider.handle === collider.handle));
     return depthInto(nearest, centre, radius, normal);
   }
 
@@ -170,34 +215,65 @@ function addCliff(ground: BufferGeometry, climbed: (collider: RAPIER.Collider, s
   climbed(collider, false, new Vector3(x - reach, -5, z - reach), new Vector3(x + reach, 5, z + reach));
 }
 
+type Add = (shape: RAPIER.ColliderDesc | null, x?: number, y?: number, z?: number, turn?: Quaternion) => RAPIER.Collider;
+
+function addTo(world: RAPIER.World, shape: RAPIER.ColliderDesc | null, x = 0, y = 0, z = 0, turn = new Quaternion()): RAPIER.Collider {
+  if (!shape) throw new Error('Could not build a collision shape');
+  return world.createCollider(shape.setTranslation(x, y, z).setRotation(turn));
+}
+
+const groundShape = (ground: BufferGeometry): RAPIER.ColliderDesc =>
+  RAPIER.ColliderDesc.trimesh(new Float32Array(ground.getAttribute('position').array), new Uint32Array(ground.getIndex()?.array ?? []));
+
+/** Tapered like the drawn trunk, all the way up. */
+function addSlender(add: Add, tree: Tree): RAPIER.Collider {
+  const ring = (up: number, radius: number): number[] => Array.from({ length: 10 }, (_, i) => {
+    const angle = (i / 10) * Math.PI * 2;
+    return [Math.sin(angle) * radius * tree.scale, up * tree.scale, Math.cos(angle) * radius * tree.scale];
+  }).flat();
+  return add(RAPIER.ColliderDesc.convexHull(new Float32Array([...ring(-0.2, SLIM.radius), ...ring(SLIM.height, SLIM.radius * 0.2)])), tree.x, tree.y, tree.z);
+}
+
+function addGiant(add: Add, giant: Giant, each: (collider: RAPIER.Collider) => void): void {
+  const turn = new Quaternion().setFromEuler(new Euler(0, giant.yaw, 0));
+  for (const block of giantBlocks(giant.radius, giant.tall)) each(add(RAPIER.ColliderDesc.convexHull(block), giant.x, giant.y, giant.z, turn));
+}
+
+const rockPoints = createRockGeometry().getAttribute('position').array;
+
+function addRock(add: Add, rock: Rock): RAPIER.Collider {
+  const scaled = new Float32Array(rockPoints.length);
+  for (let i = 0; i < scaled.length; i++) scaled[i] = (rockPoints[i] ?? 0) * (rock.size[i % 3] ?? 1);
+  return add(RAPIER.ColliderDesc.convexHull(scaled), rock.x, rock.y, rock.z, new Quaternion().setFromEuler(new Euler(...rock.turn)));
+}
+
+function climbableRock(collider: RAPIER.Collider, { x, y, z, size }: Rock): Climbable {
+  const reach = Math.max(...size) * 0.6 + ROCK_REACH;
+  return { collider, solid: true, low: new Vector3(x - reach, y - reach, z - reach), high: new Vector3(x + reach, y + reach, z + reach) };
+}
+
+function addLog(add: Add, log: Log): void {
+  const turn = new Quaternion().setFromEuler(new Euler(0, log.yaw, Math.PI / 2 + (log.pitch ?? 0), 'YXZ'));
+  add(RAPIER.ColliderDesc.cylinder(log.length / 2, log.radius), ...log.position, turn);
+}
+
 /** Returns the ground's collider. */
 function addColliders(world: RAPIER.World, layout: WorldLayout, stems: Stems | undefined, limbOf: Map<number, Limb>, rocks: Climbable[]): number {
-  const add = (shape: RAPIER.ColliderDesc | null, x = 0, y = 0, z = 0, turn = new Quaternion()): number => {
-    if (!shape) throw new Error('Could not build a collision shape');
-    return world.createCollider(shape.setTranslation(x, y, z).setRotation(turn)).handle;
-  };
+  const add: Add = (shape, x, y, z, turn) => addTo(world, shape, x, y, z, turn);
 
   const ground = createGroundGeometry(layout.river);
-  const groundHandle = add(RAPIER.ColliderDesc.trimesh(
-    new Float32Array(ground.getAttribute('position').array),
-    new Uint32Array(ground.getIndex()?.array ?? []),
-  ));
+  const { handle: groundHandle } = add(groundShape(ground));
 
   const climbed = (collider: RAPIER.Collider, solid: boolean, low: Vector3, high: Vector3): void => {
     rocks.push({ collider, solid, low: low.subScalar(ROCK_REACH), high: high.addScalar(ROCK_REACH) });
   };
 
-  const belongs = (handle: number, stem: Limb | undefined): void => {
-    if (stem?.data.climbable) limbOf.set(handle, stem);
+  const belongs = (collider: RAPIER.Collider, stem: Limb | undefined): void => {
+    if (stem?.data.climbable) limbOf.set(collider.handle, stem);
   };
   for (const [i, tree] of layout.trees.entries()) {
     if (layout.river) {
-      // Tapered like the drawn trunk, all the way up.
-      const ring = (up: number, radius: number): number[] => Array.from({ length: 10 }, (_, i) => {
-        const angle = (i / 10) * Math.PI * 2;
-        return [Math.sin(angle) * radius * tree.scale, up * tree.scale, Math.cos(angle) * radius * tree.scale];
-      }).flat();
-      belongs(add(RAPIER.ColliderDesc.convexHull(new Float32Array([...ring(-0.2, SLIM.radius), ...ring(SLIM.height, SLIM.radius * 0.2)])), tree.x, tree.y, tree.z), stems?.trees[i]);
+      belongs(addSlender(add, tree), stems?.trees[i]);
       continue;
     }
     // A plain cylinder at the trunk's lower girth: simple and predictable.
@@ -206,22 +282,13 @@ function addColliders(world: RAPIER.World, layout: WorldLayout, stems: Stems | u
     add(RAPIER.ColliderDesc.cylinder(half, radius), tree.x, tree.y + half - 0.1, tree.z);
   }
 
-  for (const [i, giant] of layout.giants.entries()) {
-    const turn = new Quaternion().setFromEuler(new Euler(0, giant.yaw, 0));
-    for (const block of giantBlocks(giant.radius, giant.tall)) belongs(add(RAPIER.ColliderDesc.convexHull(block), giant.x, giant.y, giant.z, turn), stems?.giants[i]);
-  }
+  for (const [i, giant] of layout.giants.entries()) addGiant(add, giant, (collider) => belongs(collider, stems?.giants[i]));
 
-  const rockPoints = createRockGeometry().getAttribute('position').array;
   for (const rock of [...layout.rocks, ...layout.riverRocks]) {
-    const scaled = new Float32Array(rockPoints.length);
-    for (let i = 0; i < scaled.length; i++) scaled[i] = (rockPoints[i] ?? 0) * (rock.size[i % 3] ?? 1);
-    const handle = add(RAPIER.ColliderDesc.convexHull(scaled), rock.x, rock.y, rock.z, new Quaternion().setFromEuler(new Euler(...rock.turn)));
+    const collider = addRock(add, rock);
     // Small stones on the cliff are climbed over as part of it.
     const onCliff = Math.hypot(rock.x - cliffConfig.x, rock.z - cliffConfig.z) < cliffConfig.reach;
-    if (layout.river && (rock.size[1] >= BOULDER_HEIGHT || onCliff)) {
-      const reach = Math.max(...rock.size) * 0.6;
-      climbed(world.getCollider(handle), true, new Vector3(rock.x - reach, rock.y - reach, rock.z - reach), new Vector3(rock.x + reach, rock.y + reach, rock.z + reach));
-    }
+    if (layout.river && (rock.size[1] >= BOULDER_HEIGHT || onCliff)) rocks.push(climbableRock(collider, rock));
   }
   if (layout.river) {
     // Which way each triangle faces is kept, so that inside and outside can be told apart.
@@ -239,10 +306,7 @@ function addColliders(world: RAPIER.World, layout: WorldLayout, stems: Stems | u
       new Quaternion().setFromEuler(new Euler(pitch, 0, 0)),
     );
   }
-  for (const log of layout.logs) {
-    const turn = new Quaternion().setFromEuler(new Euler(0, log.yaw, Math.PI / 2 + (log.pitch ?? 0), 'YXZ'));
-    add(RAPIER.ColliderDesc.cylinder(log.length / 2, log.radius), ...log.position, turn);
-  }
+  for (const log of layout.logs) addLog(add, log);
   for (const x of [-1.9, 1.9]) {
     add(RAPIER.ColliderDesc.cylinder(2.1, 0.15), SWING_FRAME.x + x, 2, SWING_FRAME.z);
   }
