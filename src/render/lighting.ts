@@ -1,4 +1,4 @@
-import { Color, DirectionalLight, FogExp2, HemisphereLight, type Scene, Vector3 } from 'three';
+import { Color, DirectionalLight, FogExp2, HemisphereLight, type Scene, type Sphere, Vector3 } from 'three';
 import { renderSettings } from '../data/settings';
 import type { Daylight } from './daylight';
 
@@ -10,6 +10,8 @@ export interface Lighting {
   update(mist?: number): void;
   /** Keeps the small, sharp shadow area centred on the action. */
   follow(centre: Vector3): void;
+  /** Whether what is in a sphere may cast a shadow in that area. */
+  casts(sphere: Sphere): boolean;
   /** @param size dots across the shadow picture. @param extent half the width it covers. */
   setShadows(size: number, extent: number): void;
 }
@@ -47,9 +49,10 @@ export function addLighting(scene: Scene, daylight: Daylight): Lighting {
 
   const ahead = daylight.uniforms.uSun.value;
   const [right, up, anchor, off] = [new Vector3(), new Vector3(), new Vector3(), new Vector3()];
-  let texel = 1;
+  let [texel, wide] = [1, 1];
   const setShadows = (size: number, extent: number): void => {
     texel = (extent * 2) / size;
+    wide = extent;
     frustum.left = frustum.bottom = -extent;
     frustum.right = frustum.top = extent;
     frustum.updateProjectionMatrix();
@@ -60,8 +63,13 @@ export function addLighting(scene: Scene, daylight: Daylight): Lighting {
     sun.shadow.map = null;
   };
   setShadows(renderSettings.shadowMapSize, renderSettings.shadowExtent);
+  const from = new Vector3();
   return {
     update,
+    casts({ center, radius }) {
+      from.subVectors(center, sun.target.position);
+      return Math.abs(from.dot(right)) < wide + radius && Math.abs(from.dot(up)) < wide + radius;
+    },
     setShadows,
     follow(centre) {
       right.set(0, 1, 0).cross(ahead).normalize();

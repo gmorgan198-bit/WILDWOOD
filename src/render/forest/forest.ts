@@ -1,6 +1,6 @@
 import {
   Color, DoubleSide, Frustum, Group, InstancedMesh, MathUtils, Matrix4, Mesh, MeshStandardMaterial, type Object3D,
-  type PerspectiveCamera, type Scene, Vector2, Vector3,
+  type PerspectiveCamera, type Scene, type Sphere, Vector2, Vector3,
 } from 'three';
 import { forestConfig as config, type Quality, qualityLevels } from '../../data/forest';
 import { worldConfig } from '../../data/world';
@@ -315,7 +315,8 @@ export class Forest {
     for (const { scatter, far, thin } of this.layers) scatter.update(eye, null, 0, thin ? 0 : far > 60 ? 60 : 0);
   }
 
-  update(camera: PerspectiveCamera, body: Vector3, seconds: number, under: boolean): void {
+  /** @param casts whether what is in a sphere can cast a shadow that is seen. */
+  update(camera: PerspectiveCamera, body: Vector3, seconds: number, under: boolean, casts: ((sphere: Sphere) => boolean) | null = null): void {
     this.shared.uWind.value += seconds;
     this.shared.uBody.value.copy(body);
     this.shared.uEye.value.copy(camera.position);
@@ -332,7 +333,7 @@ export class Forest {
         continue;
       }
       const limit = thin ? Math.min(far * detail, plantReach + 4) : far > 60 ? far : far * detail;
-      scatter.update(camera.position, this.frustum, near * detail, limit, thin ? plants : 1);
+      scatter.update(camera.position, this.frustum, near * detail, limit, thin ? plants : 1, casts);
     }
   }
 }

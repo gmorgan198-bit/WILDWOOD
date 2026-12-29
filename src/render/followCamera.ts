@@ -32,6 +32,12 @@ export class FollowCamera {
     this.place(look, subject, seconds);
   }
 
+  /** Looks this way at once, from behind wherever the character is next. */
+  face(yaw: number): void {
+    this.yaw = yaw;
+    this.started = false;
+  }
+
   resize(aspect: number): void {
     this.camera.aspect = aspect;
     this.camera.updateProjectionMatrix();

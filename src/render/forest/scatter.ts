@@ -17,6 +17,8 @@ export class Scatter {
   private room: number;
   private made = 0;
   private shown = '';
+  /** How many of those drawn, from the first, are where they can cast a shadow that is seen. */
+  private casting = 0;
 
   /** @param size of each square. @param height and spread around the things in it. */
   constructor(geometry: BufferGeometry, material: Material, things: readonly Planted[], private readonly size: number, private readonly height: number, private readonly spread: number) {
@@ -26,6 +28,15 @@ export class Scatter {
     this.mesh.setColorAt(0, WHITE);
     this.mesh.instanceMatrix.setUsage(DynamicDrawUsage);
     this.mesh.count = 0;
+    // The shadow picture covers only a little of what is in view.
+    let all = 0;
+    this.mesh.onBeforeShadow = () => {
+      all = this.mesh.count;
+      this.mesh.count = this.casting;
+    };
+    this.mesh.onAfterShadow = () => {
+      this.mesh.count = all;
+    };
     this.add(things);
   }
 
@@ -72,20 +83,22 @@ export class Scatter {
     };
   }
 
-  /** Shows squares in view whose middle is between two distances. No frustum shows all round. */
-  update(eye: Vector3, frustum: Frustum | null, near: number, far: number, share = 1): void {
-    const seen: Cell[] = [];
+  /** Shows squares in view whose middle is between two distances. No frustum shows all round. `casts` tells whether what is in a sphere can cast a shadow that is seen. */
+  update(eye: Vector3, frustum: Frustum | null, near: number, far: number, share = 1, casts: ((sphere: Sphere) => boolean) | null = null): void {
+    const [first, rest]: [Cell[], Cell[]] = [[], []];
     let [now, count] = [`${share}|`, 0];
     for (const { cells, sphere: { center, radius } } of this.beds) {
       if (Math.hypot(center.x - eye.x, center.z - eye.z) - radius >= far) continue;
       for (const cell of cells) {
         const away = Math.hypot(cell.sphere.center.x - eye.x, cell.sphere.center.z - eye.z);
         if (away < near || away >= far || (frustum && !frustum.intersectsSphere(cell.sphere))) continue;
-        seen.push(cell);
-        now += `${cell.id},`;
+        (!this.mesh.castShadow || !casts || casts(cell.sphere) ? first : rest).push(cell);
         count += Math.ceil(cell.count * share);
       }
     }
+    for (const cell of first) now += `${cell.id},`;
+    now += '|';
+    for (const cell of rest) now += `${cell.id},`;
     if (now === this.shown) {
       this.mesh.visible = this.mesh.count > 0;
       return;
@@ -95,11 +108,13 @@ export class Scatter {
     const matrix = this.mesh.instanceMatrix;
     const colour = this.mesh.instanceColor;
     count = 0;
-    for (const cell of seen) {
+    this.casting = 0;
+    for (const cell of [...first, ...rest]) {
       const take = Math.ceil(cell.count * share);
       matrix.array.set(take === cell.count ? cell.matrices : cell.matrices.subarray(0, take * 16), count * 16);
       colour?.array.set(take === cell.count ? cell.colours : cell.colours.subarray(0, take * 3), count * 3);
       count += take;
+      if (cell === first[first.length - 1]) this.casting = count;
     }
     this.mesh.count = count;
     this.mesh.visible = count > 0;

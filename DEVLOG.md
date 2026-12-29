@@ -20,7 +20,8 @@ Stage 7B, under branches, is live. Stage 7 is done.
 Stage 8, the creature's look, is live (28 Dec 23:40). On the phone Ultra got hot after a few minutes: 53 frames a second,
 19 ms, 2.4 million triangles. The cooler Ultra (29 Dec 03:24) is confirmed much cooler on the phone, without figures.
 Stage 9A, the wood goes on, is live (29 Dec 13:22) and runs smoothly on the phone, without figures.
-Stage 9B, places worth finding, is built and waiting for approval. It has not been on the phone.
+Ultra still got a little hot after a few minutes with 9A, with no dropped frames. A lighter setting cooled it.
+Stage 9B, places worth finding, 9C, finding the way, and a cooler Ultra are built and waiting for approval. None has been on the phone.
 
 ## Done
 - M1 foundation: Vite, strict TypeScript, three.js, GitHub Pages deploy.
@@ -97,6 +98,11 @@ Stage 9B, places worth finding, is built and waiting for approval. It has not be
 - Stage 9B: three more kinds of wood from about 100 m out (`woodsAt` in `src/world/wild.ts`): golden larches, stony ground with
   boulders to climb, and misty ferny hollows with the widest trees. 81 stands of four to six great branching trees (`stand`),
   with vines, in a ring so that each can be jumped round. The nearest is 122 m from the start.
+- Stage 9C: it begins where the creature last stood (`src/core/place.ts`, `src/world/room.ts`). A creature that rests far from
+  the start sees amber lights drift towards home, which stay with it as it follows (`wayHome.ts`, numbers in `src/data/home.ts`).
+  The menu can turn them off, and has a way straight back to the start. Checked by `check-home.mjs`.
+- Ultra, cooler again: 21% fewer pixels (now as many as High), fewer looks for shade and light in the air, a slightly smaller
+  shadow picture, and plants that can't cast a shadow in view are left out of it. On a computer it looks the same.
 - `check-stands.mjs` climbs, jumps round and swings in four of them, and checks that each kind of wood is there.
 - `check-world.mjs` sprints 1.6 km through it, climbs trees far out, and checks that nothing is left behind.
 - The creature's look is `src/render/creature/`, numbers in `src/data/creatureLook.ts`. It is laid over the same model file at
@@ -238,8 +244,10 @@ Roadmap, agreed 27 Dec. Each stage is split into small parts, each approved on i
 working, and the recorded-movement check runs throughout.
 1. Stage 7, climbing: live.
 2. Stage 8, the creature's look: live.
-3. Stage 9, a large world. 9A, the land, is live. 9B, kinds of wood and branching trees with vines, is built. 9C: remembering where the creature was, and a gentle way to find home.
-4. Stage 10, big water: lakes, wide and deep rivers, tall waterfalls, perhaps a breath limit.
+3. Stage 9, a large world. 9A, the land, is live. 9B, kinds of wood and branching trees with vines, and 9C,
+   remembering the place and the way home, are built.
+4. Stage 10, big water: lakes, wide and deep rivers, tall waterfalls, perhaps a breath limit. Asked for 29 Dec: large, deep water, and
+   underwater caves to explore.
 5. Stage 11, hunting: stalk, chase and pounce on prey. Suggested: no gore. Open: hunger or another reward.
 6. Stage 12, being hunted: predators on the ground, in the trees and in the water, that follow sight, sound and scent.
    Suggested: a caught creature is hurt and can struggle free, losing little if it fails.
