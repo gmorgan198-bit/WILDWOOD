@@ -19,7 +19,7 @@ Calmer side climbing, asked for after phone testing, is live (28 Dec 19:28).
 Stage 7B, under branches, is live. Stage 7 is done.
 Stage 8, the creature's look, is live (28 Dec 23:40). On the phone Ultra got hot after a few minutes: 53 frames a second,
 19 ms, 2.4 million triangles. The cooler Ultra (29 Dec 03:24) is confirmed much cooler on the phone, without figures.
-Stage 9A, the wood goes on, is built and waiting for approval. It has not been on the phone.
+Stage 9A, the wood goes on, is live (29 Dec 13:22) and waiting for a phone test.
 
 ## Done
 - M1 foundation: Vite, strict TypeScript, three.js, GitHub Pages deploy.
@@ -233,7 +233,7 @@ Roadmap, agreed 27 Dec. Each stage is split into small parts, each approved on i
 working, and the recorded-movement check runs throughout.
 1. Stage 7, climbing: live.
 2. Stage 8, the creature's look: live.
-3. Stage 9, a large world. 9A, the land, is built. 9B: places worth finding, such as different kinds of wood, and more branching
+3. Stage 9, a large world. 9A, the land, is live. 9B: places worth finding, such as different kinds of wood, and more branching
    trees with vines. 9C: remembering where the creature was, and a gentle way to find home.
 4. Stage 10, big water: lakes, wide and deep rivers, tall waterfalls, perhaps a breath limit.
 5. Stage 11, hunting: stalk, chase and pounce on prey. Suggested: no gore. Open: hunger or another reward.
