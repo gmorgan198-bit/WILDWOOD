@@ -18,7 +18,7 @@ Stage 7A, climbing rock, is live (27 Dec 21:22).
 Calmer side climbing, asked for after phone testing, is live (28 Dec 19:28).
 Stage 7B, under branches, is live. Stage 7 is done.
 Stage 8, the creature's look, is live (28 Dec 23:40). On the phone Ultra got hot after a few minutes: 53 frames a second,
-19 ms, 2.4 million triangles. A cooler Ultra is built on the branch and waiting for approval. It is not live.
+19 ms, 2.4 million triangles. A cooler Ultra was merged on 29 Dec and is waiting for a second phone test.
 
 ## Done
 - M1 foundation: Vite, strict TypeScript, three.js, GitHub Pages deploy.
