@@ -17,7 +17,8 @@ of 6C, is live (27 Dec 20:33) and its look is approved. Stage 6 is done.
 Stage 7A, climbing rock, is live (27 Dec 21:22).
 Calmer side climbing, asked for after phone testing, is live (28 Dec 19:28).
 Stage 7B, under branches, is live. Stage 7 is done.
-Stage 8, the creature's look, is approved from pictures and merged on 28 Dec. Its speed and look on the phone are not yet confirmed.
+Stage 8, the creature's look, is live (28 Dec 23:40). On the phone Ultra got hot after a few minutes: 53 frames a second,
+19 ms, 2.4 million triangles. A cooler Ultra is built on the branch and waiting for approval. It is not live.
 
 ## Done
 - M1 foundation: Vite, strict TypeScript, three.js, GitHub Pages deploy.
@@ -87,6 +88,11 @@ Stage 8, the creature's look, is approved from pictures and merged on 28 Dec. It
   the start: it reads the bones and never writes to them. All 49 filmed moves have the same bones as the build before it.
 - Fur is one draw of the skin's mesh in up to 32 layers on Ultra, 20 on High, 12 on Medium and none on Low (`fur` in
   `qualityLevels`), fewer when the camera is further off. Outer layers go first, so hidden ones cost less.
+- After the phone got hot, Ultra has 2.25 pixels instead of 2.5, plants and full detail a little less far out, a 3072 shadow
+  picture, and fewer fur layers at a normal camera distance. A frame costs about a third less on a computer without a
+  graphics chip, which is only a rough guide to the phone. There, plants were half of the cost, shadows a third, fur a tenth.
+- Frames are limited to about 60 a second unless the menu says otherwise. Only whole ticks of the screen are left out.
+- Ferns between the eye and the creature thin out, as leaves did, and it gets more light at night, so it can always be found.
 - Rosetted parts have shorter fur than a wild coat might, because long fur blurs the markings.
 - The model's modelled points on cheeks, chest and crest, which stood in for fur, are smoothed off at the start (`trim.ts`).
 - Hanging has its own climber, `src/character/underClimber.ts`, with its numbers in `src/data/under.ts`. Its place is a
@@ -191,8 +197,7 @@ Stage 8, the creature's look, is approved from pictures and merged on 28 Dec. It
   redistribution, and log them in `ASSETS.md`.
 
 ## Known issues
-- Fur adds up to about 830k triangles on Ultra and 520k on High, and shades the creature several times over. Its cost on the
-  phone, most of all with the camera close, is not measured. `fur` in `qualityLevels` turns it down.
+- Heat on Ultra: the lighter version is not tested on the phone. If it is still hot, plants cost most, then shadows.
 - The mouth does not open and there are no expressions but blinking. Those need a resculpted model.
 - 6A was reported smooth on the phone on High, without figures. Heat after 10 minutes is not recorded.
 - 6B was reported smooth on the phone on High, without figures. With wildlife, High here is up to 91 draw calls and about
@@ -207,7 +212,6 @@ Stage 8, the creature's look, is approved from pictures and merged on 28 Dec. It
 - Reflections do not show the creature or other moving things.
 - There is no breath limit yet, and the creature does not shake itself dry.
 - First download is about 3 MB, mostly Rapier's embedded engine.
-- Frame rate is uncapped. Decide on a cap after the phone test.
 - The tail can still brush up to 5 cm into bark when climbing down onto a branch.
 - A vine can cross close to the camera for a moment as the creature passes it.
 - In a big swing while climbing the vine, the paws can sit up to 6 cm off their grip.

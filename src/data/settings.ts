@@ -5,6 +5,8 @@ export const loopSettings = {
   stepSeconds: 1 / 60,
   /** Longest gap simulated in one frame, so a stall can't snowball. */
   maxFrameSeconds: 0.1,
+  /** About how many frames are drawn a second, unless the player asks for as many as the screen can show. */
+  cappedRate: 60,
 } as const;
 
 export const renderSettings = {

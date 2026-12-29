@@ -1,6 +1,7 @@
 import {
   DataTexture, DoubleSide, type IUniform, LinearFilter, LinearMipmapLinearFilter, MathUtils, MeshDepthMaterial, type MeshStandardMaterial, RepeatWrapping, RGBAFormat, ShaderChunk, Texture, Vector3,
 } from 'three';
+import { creatureLook } from '../../data/creatureLook';
 import { forestConfig as config } from '../../data/forest';
 import { undergrowth } from '../../world/forest';
 import { GROUND_SIZE, type WorldLayout } from '../../world/layout';
@@ -144,15 +145,18 @@ ${bent(small, 'cameraPosition')}
     let fragment = shader.fragmentShader
       .replace('#include <common>', `#include <common>
         ${sunlight(kind === 'leaf' ? 1 : 3)}
-        ${kind === 'leaf' && !small ? 'uniform vec3 uBody;' : ''}
+        ${kind === 'leaf' ? 'uniform vec3 uBody;' : ''}
+        ${kind === 'creature' ? 'uniform float uStars;' : ''}
         ${covered ? 'varying float vRise; uniform float uMoss;' : ''}`)
       .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
         woodAt = cameraPosition - (vec4(vViewPosition, 0.0) * viewMatrix).xyz;
-        ${kind === 'leaf' && !small ? /* glsl */ `
-        // Leaves between the eye and the creature thin out, so it can be followed through a crown.
+        ${kind === 'leaf' ? /* glsl */ `
+        // Leaves between the eye and the creature thin out, so it can be followed through a crown or a bed of ferns.
         vec3 sight = uBody + vec3(0.0, 0.3, 0.0) - cameraPosition;
-        float off = distance(woodAt, cameraPosition + sight * saturate(dot(woodAt - cameraPosition, sight) / dot(sight, sight)));
-        if (smoothstep(0.25, 1.0, off) < fract(52.98 * fract(dot(gl_FragCoord.xy, vec2(0.0671, 0.00584))))) discard;` : ''}`)
+        float onWay = dot(woodAt - cameraPosition, sight) / dot(sight, sight);
+        float off = distance(woodAt, cameraPosition + sight * saturate(onWay));
+        ${small ? '// Those at its feet and beyond stay, so that it still stands among them.\n        off += smoothstep(0.82, 0.98, onWay);' : ''}
+        if (smoothstep(${small ? '0.1, 0.5' : '0.25, 1.0'}, off) < fract(52.98 * fract(dot(gl_FragCoord.xy, vec2(0.0671, 0.00584))))) discard;` : ''}`)
       .replace('#include <lights_fragment_begin>', ShaderChunk.lights_fragment_begin.replace(
         'getDirectionalLightInfo( directionalLight, directLight );',
         'getDirectionalLightInfo( directionalLight, directLight );\n directLight.color *= woodSun(woodAt);'));
@@ -200,7 +204,7 @@ ${bent(small, 'cameraPosition')}
     }
     // Always easy to see, even in deep shade.
     if (kind === 'creature') fragment = fragment.replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
-        reflectedLight.indirectDiffuse *= 1.55;`);
+        reflectedLight.indirectDiffuse *= 1.55 * (1.0 + ${real(creatureLook.nightLift)} * uStars);`);
     if (kind === 'ground') fragment = fragment.replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
         reflectedLight.indirectDiffuse *= grown.g;`);
     if (kind === 'leaf') {
