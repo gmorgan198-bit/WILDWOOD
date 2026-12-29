@@ -5,10 +5,12 @@ import { type Preferences, savePreferences } from '../core/preferences';
 /** Binds the settings form to preferences. Changes apply at once. */
 export function setUpSettings(
   toggle: HTMLButtonElement, form: HTMLFormElement, view: HTMLElement, overlay: HTMLElement, preferences: Preferences, onQuality: () => void, onTime: () => void,
+  /** Goes back to the start. False when it can't from here. */
+  onHome: () => boolean,
 ): void {
   const input = (name: string): HTMLInputElement => form.elements.namedItem(name) as HTMLInputElement;
   const ranges = ['lookSensitivity', 'stickSensitivity', 'cameraDistance'] as const;
-  const switches = ['invertLook', 'autoFollow', 'capFrames'] as const;
+  const switches = ['invertLook', 'autoFollow', 'capFrames', 'homeLights'] as const;
 
   const quality = form.elements.namedItem('quality') as HTMLSelectElement;
   const time = form.elements.namedItem('timeOfDay') as HTMLSelectElement;
@@ -38,9 +40,16 @@ export function setUpSettings(
   const open = (on: boolean): void => {
     // Pinching also changes the distance, so refresh on opening.
     if (on) show();
+    home.textContent = label;
     form.hidden = !on;
     toggle.setAttribute('aria-expanded', String(on));
   };
+  const home = input('goHome') as unknown as HTMLButtonElement;
+  const label = home.textContent;
+  home.addEventListener('click', () => {
+    if (onHome()) open(false);
+    else home.textContent = 'Stand on the ground first';
+  });
   toggle.addEventListener('click', () => open(form.hidden === true));
   // Touching the forest goes back to the game.
   view.addEventListener('pointerdown', () => { if (!form.hidden) open(false); });

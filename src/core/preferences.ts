@@ -13,6 +13,8 @@ export interface Preferences {
   quality: Quality;
   /** Draws no more than 60 frames a second, which keeps the phone cooler. */
   capFrames: boolean;
+  /** Whether lights come to lead a resting creature home. */
+  homeLights: boolean;
   /** Whether the day goes by, or stays at one time. */
   timeOfDay: TimeOfDay;
 }
@@ -26,6 +28,7 @@ const DEFAULTS: Preferences = {
   autoFollow: true,
   quality: 'medium',
   capFrames: true,
+  homeLights: true,
   timeOfDay: 'moving',
 };
 

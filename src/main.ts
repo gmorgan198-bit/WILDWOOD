@@ -36,11 +36,14 @@ async function start(): Promise<void> {
   const game = await Game.create(input, preferences);
   const overlay = new DebugOverlay(debug, renderer, game.character.view);
   game.prepare(renderer);
+  game.resume();
+  // The page may be closed for good any time after it is hidden.
+  document.addEventListener('visibilitychange', () => { if (document.hidden) game.save(); });
   const resize = keepSized(renderer, () => preferences.quality, (aspect, height) => game.resize(aspect, height));
   setUpSettings(element<HTMLButtonElement>('settings'), element<HTMLFormElement>('settings-panel'), canvas, debug, preferences, () => {
     game.setQuality(preferences.quality);
     resize();
-  }, () => game.setTime(preferences.timeOfDay));
+  }, () => game.setTime(preferences.timeOfDay), () => game.goHome());
 
   element('loading').hidden = true;
 

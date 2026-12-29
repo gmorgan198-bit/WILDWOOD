@@ -6,8 +6,12 @@ const SIDES = 6;
 const LEAVES = 13;
 const RADIUS = 0.026;
 const PER_VINE = RINGS * SIDES + LEAVES * 4;
+const CORNERS = ((RINGS - 1) * SIDES + LEAVES) * 6;
+/** Most drawn at once, and how near they must be. */
+const MOST = 24;
+const SEEN = 75;
 
-/** Every vine in one mesh, so all of them cost one draw call. Rebuilt from their points each frame. */
+/** Every vine in one mesh, so all of them cost one draw call. Those near are rebuilt from their points each frame. */
 export class VineMesh {
   readonly mesh: Mesh;
   private readonly positions: Float32Array;
@@ -20,13 +24,13 @@ export class VineMesh {
   private readonly other = new Vector3();
 
   constructor(private readonly vines: readonly Vine[]) {
-    const count = PER_VINE * vines.length;
+    const count = PER_VINE * MOST;
     this.positions = new Float32Array(count * 3);
     this.normals = new Float32Array(count * 3);
     const colours = new Float32Array(count * 3);
     const index: number[] = [];
     const [bark, moss, leaf, colour] = [new Color(0x65523b), new Color(0x5d6040), new Color(0x5a6c35), new Color()];
-    vines.forEach((_, v) => {
+    for (let v = 0; v < MOST; v++) {
       const start = v * PER_VINE;
       for (let ring = 0; ring < RINGS; ring++) {
         for (let side = 0; side < SIDES; side++) {
@@ -42,7 +46,7 @@ export class VineMesh {
         for (let corner = 0; corner < 4; corner++) colour.copy(leaf).multiplyScalar(0.8 + 0.4 * ((k * 0.37) % 1)).toArray(colours, (first + corner) * 3);
         index.push(first, first + 1, first + 2, first, first + 2, first + 3);
       }
-    });
+    }
     this.geometry.setAttribute('position', new BufferAttribute(this.positions, 3));
     this.geometry.setAttribute('normal', new BufferAttribute(this.normals, 3));
     this.geometry.setAttribute('color', new BufferAttribute(colours, 3));
@@ -53,9 +57,20 @@ export class VineMesh {
     this.mesh.receiveShadow = true;
   }
 
-  update(alpha: number): void {
-    this.vines.forEach((vine, v) => this.shape(vine, v * PER_VINE, alpha));
-    for (const name of ['position', 'normal']) (this.geometry.getAttribute(name) as BufferAttribute).needsUpdate = true;
+  update(alpha: number, eye: Vector3): void {
+    let count = 0;
+    for (const vine of this.vines) {
+      if (count === MOST || Math.hypot(vine.anchor.x - eye.x, vine.anchor.z - eye.z) > SEEN) continue;
+      this.shape(vine, count++ * PER_VINE, alpha);
+    }
+    this.mesh.visible = count > 0;
+    this.geometry.setDrawRange(0, count * CORNERS);
+    for (const name of ['position', 'normal']) {
+      const attribute = this.geometry.getAttribute(name) as BufferAttribute;
+      attribute.clearUpdateRanges();
+      attribute.addUpdateRange(0, count * PER_VINE * 3);
+      attribute.needsUpdate = true;
+    }
   }
 
   private shape(vine: Vine, start: number, alpha: number): void {

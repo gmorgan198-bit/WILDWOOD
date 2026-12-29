@@ -35,17 +35,18 @@ try {
   const index = new LimbIndex([...limbs, ...stems.trees, ...stems.giants]);
   const physics = await PhysicsWorld.create(layout, limbs, stems);
   const wilds = new Wilds(layout);
-  const solid = solidLayer(wilds, physics, index, stems);
+  const vines = [];
+  const solid = solidLayer(wilds, physics, index, stems, vines);
   const stream = new Stream([solid]);
   const DT = 1 / 60;
   const EDGE = movementConfig.worldRadius;
   const still = { x: 0, z: 0, sprint: false, jumpHeld: false, jumpPressed: false, actionPressed: false, crouchPressed: false, stickX: 0, stickY: 0, viewYaw: 0 };
-  const firstCount = [stems.trees.length, stems.giants.length, index.cells.size, physics.world.colliders.len()];
+  const firstCount = [stems.trees.length, stems.giants.length, index.cells.size, physics.world.colliders.len(), vines.length, index.junctions.length];
 
   { // The same whichever way it is come upon, and nothing standing in anything else.
     const whole = wilds.within(80, 80, 240, 240);
     const other = new Wilds(layout);
-    const parts = { giants: [], trees: [], rocks: [], logs: [] };
+    const parts = { giants: [], trees: [], rocks: [], logs: [], climbers: [] };
     for (let iz = 5; iz >= 2; iz--) for (let ix = 2; ix < 6; ix++) for (const [name, list] of Object.entries(other.within(ix * 40, iz * 40, ix * 40 + 40, iz * 40 + 40))) parts[name].push(...list);
     const sorted = (things) => JSON.stringify(Object.entries(things).sort().map(([, list]) => list.map((thing) => JSON.stringify(thing)).sort()));
     check('the same land however it is reached', sorted(whole) === sorted(parts), `${whole.giants.length} great trees, ${whole.trees.length} slender, ${whole.rocks.length} rocks and ${whole.logs.length} fallen in 160 m square`);
@@ -169,11 +170,11 @@ try {
     stream.finish(0, 0);
     for (let i = 0; i < 200; i++) stream.update(0, 0, 1);
     stream.finish(0, 0);
-    const now = [stems.trees.length, stems.giants.length, index.cells.size, physics.world.colliders.len()];
+    const now = [stems.trees.length, stems.giants.length, index.cells.size, physics.world.colliders.len(), vines.length, index.junctions.length];
     solid.reach = -1;
     stream.again();
     for (let i = 0; i < 200; i++) stream.update(0, 0, 1);
-    const bare = [stems.trees.length, stems.giants.length, index.cells.size, physics.world.colliders.len()];
+    const bare = [stems.trees.length, stems.giants.length, index.cells.size, physics.world.colliders.len(), vines.length, index.junctions.length];
     check('nothing is left lying about', JSON.stringify(bare) === JSON.stringify(firstCount), `${firstCount} at first, ${now} at home again, ${bare} with the rest put away`);
   }
 } finally {

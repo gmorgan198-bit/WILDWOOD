@@ -40,14 +40,14 @@ export class PhysicsWorld {
     const limbOf = new Map<number, Limb>();
     const rocks: Climbable[] = [];
     const ground = addColliders(world, layout, stems, limbOf, rocks);
-    addLimbs(world, limbs, limbOf);
+    for (const limb of limbs) for (const _ of addLimb((shape) => addTo(world, shape), limb, limbOf));
     // One step builds the query structures. Nothing here ever moves.
     world.step();
     return new PhysicsWorld(world, limbOf, new Set([ground]), rocks);
   }
 
   /** Makes one more square of the world solid, a little at a time. What it returns takes it out again. */
-  *addPiece(ground: BufferGeometry | null, { trees, giants, rocks, logs }: Things, stems: Stems): Generator<void, () => void> {
+  *addPiece(ground: BufferGeometry | null, { trees, giants, rocks, logs }: Things, stems: Stems, limbs: readonly Limb[]): Generator<void, () => void> {
     const { world, limbOf, grounds } = this;
     const added: RAPIER.Collider[] = [];
     const add: Add = (shape, x, y, z, turn) => {
@@ -74,6 +74,10 @@ export class PhysicsWorld {
     });
     for (const log of logs) addLog(add, log);
     yield;
+    for (const limb of limbs) {
+      yield* addLimb(add, limb, limbOf);
+      yield;
+    }
     this.rocks = [...this.rocks, ...boulders];
     // Nothing is found by the queries until a step has filed it.
     world.step();
@@ -177,15 +181,12 @@ function depthInto(nearest: RAPIER.PointColliderProjection | null, centre: Vecto
 }
 
 /** One tapered block per stretch of limb, matching the drawn bark. */
-function addLimbs(world: RAPIER.World, limbs: readonly Limb[], limbOf: Map<number, Limb>): void {
-  for (const limb of limbs) {
-    const rings = barkRings(limb);
-    for (let i = 0; i < rings.length - 1; i++) {
-      const points = [...(rings[i] ?? []), ...(rings[i + 1] ?? [])].flatMap((point) => point.toArray());
-      const shape = RAPIER.ColliderDesc.convexHull(new Float32Array(points));
-      if (!shape) throw new Error(`Could not build a collision shape for ${limb.data.name}`);
-      limbOf.set(world.createCollider(shape).handle, limb);
-    }
+function* addLimb(add: Add, limb: Limb, limbOf: Map<number, Limb>): Generator<void, void> {
+  const rings = barkRings(limb);
+  for (let i = 0; i < rings.length - 1; i++) {
+    if (i % 8 === 7) yield;
+    const points = [...(rings[i] ?? []), ...(rings[i + 1] ?? [])].flatMap((point) => point.toArray());
+    limbOf.set(add(RAPIER.ColliderDesc.convexHull(new Float32Array(points))).handle, limb);
   }
 }
 

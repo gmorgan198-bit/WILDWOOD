@@ -5,7 +5,7 @@ import { LOWER } from '../../data/river';
 import { worldConfig } from '../../data/world';
 import { GROUND_SIZE, groundHeight, type WorldLayout } from '../../world/layout';
 import { nearRiver } from '../../world/river';
-import { growth, type Things, type Wilds } from '../../world/wild';
+import { growth, woodsAt, type Things, type Wilds } from '../../world/wild';
 
 const { piece: PIECE } = worldConfig;
 /** Pieces across the first wood, and the first of them. */
@@ -93,7 +93,7 @@ export class GroundMaps {
     const half = GROUND_SIZE / 2;
     const [near, edge] = [layout, wilds.within(-half - SHELTER, -half - SHELTER, half + SHELTER, half + SHELTER)];
     const whole = paintFloor({
-      giants: [...near.giants, ...edge.giants], trees: [...near.trees, ...edge.trees], rocks: [...near.rocks, ...edge.rocks], logs: [...near.logs, ...edge.logs],
+      giants: [...near.giants, ...edge.giants], trees: [...near.trees, ...edge.trees], rocks: [...near.rocks, ...edge.rocks], logs: [...near.logs, ...edge.logs], climbers: edge.climbers,
     }, -half, -half, FLOOR, near.limbs);
     let next = whole.next();
     while (!next.done) next = whole.next();
@@ -134,8 +134,8 @@ export class GroundMaps {
   }
 }
 
-/** Where things grow, in red, and what is sheltered from the sky, in green, so shaders know the floor. */
-function* paintFloor({ giants, trees, rocks, logs }: Things, left: number, back: number, size: number, limbs: WorldLayout['limbs'] = []): Generator<void, Uint8Array<ArrayBuffer>> {
+/** Where things grow, in red, what is sheltered from the sky, in green, and golden needles, in blue, so shaders know the floor. */
+function* paintFloor({ giants, trees, rocks, logs, climbers }: Things, left: number, back: number, size: number, limbs: WorldLayout['limbs'] = []): Generator<void, Uint8Array<ArrayBuffer>> {
   const data = new Uint8Array(size * size * 4);
   const shelter = new Float32Array(size * size).fill(1);
   const texel = GROUND_SIZE / FLOOR;
@@ -150,7 +150,7 @@ function* paintFloor({ giants, trees, rocks, logs }: Things, left: number, back:
   };
   for (const { x, z, radius } of giants) shade(x, z, radius * 1.3, radius * 1.3 + 2.2, 0.3);
   for (const { x, z, scale } of trees) shade(x, z, 0.2 * scale, 1.1 * scale, 0.5);
-  for (const { kind, points: [foot] } of limbs) if (kind === 'trunk' && foot) shade(foot[0], foot[2], foot[3] * 0.75, foot[3] + 1.2, 0.4);
+  for (const { kind, points: [foot] } of [...limbs, ...climbers.flatMap((tree) => tree.limbs)]) if (kind === 'trunk' && foot) shade(foot[0], foot[2], foot[3] * 0.75, foot[3] + 1.2, 0.4);
   for (const { x, z, size: [w, , d] } of rocks) shade(x, z, w * 0.3, (w + d) * 0.55, 0.45);
   for (const { position: [x, , z], length, radius, yaw } of logs) {
     for (let k = -0.5; k <= 0.5; k += 0.1) shade(x + Math.cos(yaw) * length * k, z - Math.sin(yaw) * length * k, radius * 0.6, radius * 2, 0.86);
@@ -159,8 +159,10 @@ function* paintFloor({ giants, trees, rocks, logs }: Things, left: number, back:
     if (iz % 16 === 0) yield;
     for (let ix = 0; ix < size; ix++) {
       const i = iz * size + ix;
-      data[i * 4] = growth(left + (ix + 0.5) * texel, back + (iz + 0.5) * texel) * 255;
+      const [x, z] = [left + (ix + 0.5) * texel, back + (iz + 0.5) * texel];
+      data[i * 4] = growth(x, z) * 255;
       data[i * 4 + 1] = (shelter[i] as number) * 255;
+      data[i * 4 + 2] = woodsAt(x, z).larch * 255;
       data[i * 4 + 3] = 255;
     }
   }

@@ -23,6 +23,7 @@
 
     <form id="settings-panel" hidden>
       <button id="fullscreen" type="button">Fullscreen</button>
+      <button name="goHome" type="button">Go back to the start</button>
       <label>Look sensitivity <input name="lookSensitivity" type="range" min="0.3" max="2.5" step="0.1" /></label>
       <label>Stick sensitivity <input name="stickSensitivity" type="range" min="0.6" max="1.8" step="0.1" /></label>
       <label>Camera distance <input name="cameraDistance" type="range" min="1" max="5" step="0.1" /></label>
@@ -30,6 +31,7 @@
       <label>Time of day <select name="timeOfDay"><option value="moving">Moving</option><option value="dawn">Dawn</option><option value="morning">Morning</option><option value="midday">Midday</option><option value="dusk">Dusk</option><option value="night">Night</option></select></label>
       <label><input name="invertLook" type="checkbox" /> Invert up and down</label>
       <label><input name="autoFollow" type="checkbox" /> Camera follows behind</label>
+      <label><input name="homeLights" type="checkbox" /> Lights show the way home</label>
       <label><input name="capFrames" type="checkbox" /> Limit to 60 frames (cooler)</label>
       <label><input name="debug" type="checkbox" /> Show debug overlay</label>
     </form>

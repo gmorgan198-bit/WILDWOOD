@@ -13,7 +13,7 @@ export interface WoodUniforms extends DaylightUniforms {
   uMiddle: { value: Vector2 };
   /** Height of the highest trunk between each place and the sun, over 40 m. */
   uShade: { value: Texture };
-  /** Growth in red and shelter from the sky in green. */
+  /** Growth in red, shelter from the sky in green and golden needles in blue. */
   uFloor: { value: Texture };
   /** Repeating noise: soft, fibres, leaf gaps, fine. */
   uNoise: { value: Texture };
@@ -188,12 +188,14 @@ ${bent(small, 'cameraPosition')}
         vec4 broad = texture2D(uNoise, woodAt.xz * 0.061);
         vec3 litter = mix(texture2D(map, woodAt.xz / 1.45).rgb, texture2D(map, woodAt.zx / 2.1 + 0.37).rgb, smoothstep(0.35, 0.65, broad.r));
         float fineMoss = texture2D(uNoise, woodAt.xz * 1.7).a;
+        // Larches shed gold.
+        litter = mix(litter, (dot(litter, vec3(0.6)) + 0.05) * vec3(2.7, 1.45, 0.32), grown.b * (0.6 + 0.4 * fineMoss));
         // Trodden earth on the trails, needles under the trees, moss where nobody walks.
         vec3 earth = vec3(0.086, 0.042, 0.022) * (0.55 + 0.9 * texture2D(uNoise, woodAt.xz * 0.9).a);
         float trodden = 1.0 - smoothstep(0.12, 0.4, grown.r + (fineMoss - 0.5) * 0.3);
-        diffuseColor.rgb = mix(litter, mix(earth, litter, 0.72), trodden);
+        diffuseColor.rgb = mix(litter, mix(earth, litter, 0.72), trodden * (1.0 - 0.45 * grown.b));
         float carpet = smoothstep(0.52, 0.72, broad.r * 0.6 + grown.r * 0.22 + fineMoss * 0.34);
-        diffuseColor.rgb = mix(diffuseColor.rgb, mix(${vec3(config.moss.dark)}, ${vec3(config.moss.bright)}, fineMoss * fineMoss * 1.1), carpet * 0.88);
+        diffuseColor.rgb = mix(diffuseColor.rgb, mix(${vec3(config.moss.dark)}, ${vec3(config.moss.bright)}, fineMoss * fineMoss * 1.1), carpet * 0.88 * (1.0 - 0.75 * grown.b));
         diffuseColor.rgb *= 0.35 + 0.65 * grown.g;`)
         // Lumps of moss and litter catch the low sun.
         .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>

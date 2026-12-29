@@ -5,6 +5,7 @@ import {
 import { cragConfig } from '../../data/rocks';
 import { giantRadius } from '../../world/giant';
 import type { Giant } from '../../world/forest';
+import type { LimbData } from '../../world/limb';
 import { GROUND_SIZE, groundHeight, type Tree, type WorldLayout } from '../../world/layout';
 import { SLIM } from '../../world/slim';
 import type { DaylightUniforms } from '../daylight';
@@ -99,9 +100,10 @@ export class ShadeMap {
   }
 
   /** Trees of another piece of the world. What it returns takes them out again. */
-  add(giants: readonly Giant[], trees: readonly Tree[]): () => void {
+  add(giants: readonly Giant[], trees: readonly Tree[], limbs: readonly LimbData[]): () => void {
     const ends: Ends = [[], []];
     addEnds(ends, giants, trees);
+    addLimbs(ends, limbs);
     this.groups.add(ends);
     return () => {
       this.groups.delete(ends);
@@ -153,17 +155,21 @@ function addEnds([low, high]: Ends, giants: readonly Giant[], trees: readonly Tr
   }
 }
 
-/** Every trunk and branch of the first wood. */
-function homeEnds({ giants, trees, limbs }: WorldLayout): Ends {
-  const ends: Ends = [[], []];
-  const [low, high] = ends;
-  addEnds(ends, giants, trees);
+function addLimbs([low, high]: Ends, limbs: readonly LimbData[]): void {
   for (const { points } of limbs) {
     points.slice(1).forEach((point, i) => {
       low.push(...(points[i] as readonly number[]));
       high.push(...point);
     });
   }
+}
+
+/** Every trunk and branch of the first wood. */
+function homeEnds({ giants, trees, limbs }: WorldLayout): Ends {
+  const ends: Ends = [[], []];
+  const [low, high] = ends;
+  addEnds(ends, giants, trees);
+  addLimbs(ends, limbs);
   const { x, z, sunk } = cragConfig;
   const foot = groundHeight(x, z) - sunk;
   CRAG.slice(1).forEach(([up, radius], i) => {

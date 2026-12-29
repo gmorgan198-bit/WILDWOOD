@@ -54,5 +54,5 @@ export const qualityLevels: Record<Quality, {
   low: { pixelRatio: 1, plants: 0.5, plantReach: 18, detail: 0.65, shafts: false, drift: 0.35, finish: false, shadows: [2048, 7], crag: 0, fur: 0 },
   medium: { pixelRatio: 1.5, plants: 0.8, plantReach: 26, detail: 1, shafts: true, drift: 0.7, finish: false, shadows: [2048, 7], crag: 0, fur: 12 },
   high: { pixelRatio: 2, plants: 1, plantReach: 36, detail: 1.35, shafts: true, drift: 1, finish: false, shadows: [2048, 7], crag: 16, fur: 20 },
-  ultra: { pixelRatio: 2.25, plants: 1, plantReach: 46, detail: 1.6, shafts: true, drift: 1, finish: true, shadows: [3072, 11], crag: 22, fur: 32 },
+  ultra: { pixelRatio: 2, plants: 1, plantReach: 46, detail: 1.6, shafts: true, drift: 1, finish: true, shadows: [2560, 11], crag: 22, fur: 28 },
 };

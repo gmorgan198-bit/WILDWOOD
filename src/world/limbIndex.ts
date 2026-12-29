@@ -22,15 +22,26 @@ const key = (x: number, y: number, z: number): string => `${x},${y},${z}`;
 
 /** Finds the few limbs near a point without looking at the rest of the forest. */
 export class LimbIndex {
-  readonly junctions: readonly Junction[];
+  junctions: readonly Junction[];
   private readonly cells = new Map<string, Limb[]>();
 
   constructor(readonly limbs: readonly Limb[]) {
-    this.junctions = limbs.flatMap((branch) => (branch.data.kind === 'branch' && branch.data.climbable ? findJunction(branch, limbs) ?? [] : []));
+    this.junctions = junctionsOf(limbs);
     for (const limb of limbs) this.add(limb);
   }
 
-  /** Files a limb. New trunks have no branches of their own, so the junctions stay as they are. */
+  /** Files a whole tree, with the places where its branches leave its trunk. */
+  addTree(limbs: readonly Limb[]): void {
+    this.junctions = [...this.junctions, ...junctionsOf(limbs)];
+    for (const limb of limbs) this.add(limb);
+  }
+
+  removeTree(limbs: readonly Limb[]): void {
+    this.junctions = this.junctions.filter(({ branch }) => !limbs.includes(branch));
+    for (const limb of limbs) this.remove(limb);
+  }
+
+  /** Files a trunk without branches. */
   add(limb: Limb): void {
     if (limb.data.climbable) eachCell(limb, (cell) => this.file(cell, limb));
   }
@@ -53,6 +64,10 @@ export class LimbIndex {
     if (!held) this.cells.set(cell, [limb]);
     else if (!held.includes(limb)) held.push(limb);
   }
+}
+
+function junctionsOf(limbs: readonly Limb[]): Junction[] {
+  return limbs.flatMap((branch) => (branch.data.kind === 'branch' && branch.data.climbable ? findJunction(branch, limbs) ?? [] : []));
 }
 
 function eachCell({ samples }: Limb, visit: (cell: string) => void): void {

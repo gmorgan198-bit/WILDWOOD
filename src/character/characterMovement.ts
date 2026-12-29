@@ -169,6 +169,21 @@ export class CharacterMovement {
     return Math.atan(this.riseAlong(Math.sin(this.yaw), Math.cos(this.yaw)));
   }
 
+  /** Stands somewhere else, at rest. Only when nothing holds it: see `free`. */
+  moveTo(x: number, y: number, z: number, yaw: number): void {
+    this.position.set(x, y, z);
+    this.velocity.set(0, 0, 0);
+    this.yaw = yaw;
+    this.yawRate = this.charge = 0;
+    this.attitude.setFromAxisAngle(UP, yaw);
+    this.root.copy(this.position);
+  }
+
+  /** Standing on the ground, or on something solid that is not a tree. */
+  get free(): boolean {
+    return this.grounded && !this.onTree && !this.swinger.active && !this.swimmer.active && !this.glider.active;
+  }
+
   step(intent: MoveIntent, dt: number): void {
     this.updateTimers(intent, dt);
     this.climber.tick(dt);
