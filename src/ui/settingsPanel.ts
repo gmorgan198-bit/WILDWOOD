@@ -8,7 +8,7 @@ export function setUpSettings(
 ): void {
   const input = (name: string): HTMLInputElement => form.elements.namedItem(name) as HTMLInputElement;
   const ranges = ['lookSensitivity', 'stickSensitivity', 'cameraDistance'] as const;
-  const switches = ['invertLook', 'autoFollow'] as const;
+  const switches = ['invertLook', 'autoFollow', 'capFrames'] as const;
 
   const quality = form.elements.namedItem('quality') as HTMLSelectElement;
   const time = form.elements.namedItem('timeOfDay') as HTMLSelectElement;

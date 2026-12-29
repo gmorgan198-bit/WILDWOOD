@@ -13,9 +13,10 @@ export interface LoopCallbacks {
   measure(intervalMs: number, cpuMs: number): void;
 }
 
-/** Fixed-timestep simulation with interpolated rendering. */
-export function startLoop(callbacks: LoopCallbacks): void {
-  const { stepSeconds, maxFrameSeconds } = loopSettings;
+/** Fixed-timestep simulation with interpolated rendering. @param capped whether to draw no more often than the usual rate. */
+export function startLoop(callbacks: LoopCallbacks, capped: () => boolean): void {
+  const { stepSeconds, maxFrameSeconds, cappedRate } = loopSettings;
+  const shortest = (1000 / cappedRate) * 0.62;
   let last: number | undefined;
   let accumulator = 0;
 
@@ -26,6 +27,8 @@ export function startLoop(callbacks: LoopCallbacks): void {
 
   const frame = (now: number): void => {
     requestAnimationFrame(frame);
+    // Only whole ticks of the screen can be left out, so frames stay evenly spaced: every other one at 120 a second.
+    if (capped() && last !== undefined && now - last < shortest) return;
     const intervalMs = last === undefined ? 0 : now - last;
     last = now;
 

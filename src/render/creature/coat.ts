@@ -20,9 +20,9 @@ export class Coat {
 
   constructor(skin: SkinnedMesh) {
     const { geometry } = this;
-    geometry.index = skin.geometry.index;
     for (const [name, attribute] of Object.entries(skin.geometry.attributes)) geometry.setAttribute(name, attribute);
     const { long, lie } = comb(skin);
+    geometry.setIndex(furred(skin.geometry.index as BufferAttribute, long));
     geometry.setAttribute('furLong', new BufferAttribute(long, 1));
     geometry.setAttribute('furLie', new BufferAttribute(lie, 3));
     geometry.setAttribute('furLayer', new InstancedBufferAttribute(Float32Array.from({ length: MOST_LAYERS }, (_, i) => i), 1));
@@ -148,6 +148,16 @@ export class Coat {
     };
     material.customProgramCacheKey = () => 'coat';
   }
+}
+
+/** The triangles with fur to speak of. */
+function furred(index: BufferAttribute, long: Float32Array): number[] {
+  const kept: number[] = [];
+  for (let i = 0; i < index.count; i += 3) {
+    const corners = [index.getX(i), index.getX(i + 1), index.getX(i + 2)];
+    if (corners.some((at) => (long[at] as number) > config.bare)) kept.push(...corners);
+  }
+  return kept;
 }
 
 /** How long the fur is at each point of the skin, and which way it lies. */

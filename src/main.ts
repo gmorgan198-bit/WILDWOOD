@@ -52,7 +52,7 @@ async function start(): Promise<void> {
       game.draw(renderer);
     },
     measure: (intervalMs, cpuMs) => overlay.record(intervalMs, cpuMs),
-  });
+  }, () => preferences.capFrames);
 }
 
 start().catch((error: unknown) => {

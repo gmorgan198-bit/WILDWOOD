@@ -11,6 +11,8 @@ export interface Preferences {
   autoFollow: boolean;
   /** How much detail is drawn. */
   quality: Quality;
+  /** Draws no more than 60 frames a second, which keeps the phone cooler. */
+  capFrames: boolean;
   /** Whether the day goes by, or stays at one time. */
   timeOfDay: TimeOfDay;
 }
@@ -23,6 +25,7 @@ const DEFAULTS: Preferences = {
   invertLook: false,
   autoFollow: true,
   quality: 'medium',
+  capFrames: true,
   timeOfDay: 'moving',
 };
 

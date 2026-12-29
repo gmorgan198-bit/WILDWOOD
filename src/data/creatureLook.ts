@@ -21,7 +21,9 @@ export const creatureLook = {
     /** How far the tips stir at rest, and what running adds, as a share of their length. */
     stir: { still: 0.05, running: 0.13, fullSpeed: 8 },
     /** All layers are drawn within this distance of the eye, then fewer, down to a share of them. */
-    fullWithin: 2.2, fewest: 0.4,
+    fullWithin: 1.2, fewest: 0.3,
+    /** Skin with fur no longer than this is left as it is. */
+    bare: 0.0016,
   },
 
   eye: {
@@ -30,6 +32,8 @@ export const creatureLook = {
     pupil: { night: 0.64, day: 0.42 },
     glint: { night: 0.3, day: 0.8 },
   },
+  /** Extra light from all round at night, so it can be found in the dark. A share of what is there. */
+  nightLift: 0.9,
   nose: [0, -0.005, 0.0775],
 
   whiskers: {
