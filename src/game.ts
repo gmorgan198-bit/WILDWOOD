@@ -1,4 +1,4 @@
-import { Scene, Vector3, type WebGLRenderer } from 'three';
+import { MathUtils, Scene, Vector3, type WebGLRenderer } from 'three';
 import { CreatureAnimator } from './character/animation/creatureAnimator';
 import { CreatureRig } from './character/animation/creatureRig';
 import { CharacterInterpolator } from './character/character';
@@ -216,13 +216,14 @@ export class Game {
     this.animator.update(view, seconds);
     this.camera.update(this.input.readLook(), view, seconds);
     const under = this.under = this.water.update(view, this.camera.camera, alpha, seconds, this.viewHeight);
-    this.stream.update(view.position.x, view.position.z, worldConfig.budget);
+    const { velocity } = this.movement;
+    const { budget, rush } = worldConfig;
+    this.stream.update(view.position.x, view.position.z, MathUtils.lerp(budget, rush.budget, MathUtils.smoothstep(Math.hypot(velocity.x, velocity.z), ...rush.speeds)), velocity.x, velocity.z);
     this.forest.follow(view.position, this.stream.idle);
     this.lighting.follow(view.position);
     this.forest.update(this.camera.camera, view.position, seconds, under, this.lighting.casts);
     this.wildlife.update(view.position, view.yaw, view.speed / movementConfig.speed.sprint, seconds, this.daylight.now.numbers.awake);
     this.herds.update();
-    const { velocity } = this.movement;
     this.wayHome.update(view.position.x, view.position.z, velocity.x, velocity.z, seconds, this.preferences.homeLights);
     this.lights.update(view.position, this.wayHome.shown, seconds);
     this.look.update(this.camera.camera.position.distanceTo(view.position), view.speed, this.daylight.now.numbers.awake, seconds);

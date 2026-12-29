@@ -15,6 +15,8 @@ const FLOOR = 384;
 const HEIGHTS = 256;
 /** What darkens the floor round it reaches no further than this. */
 const SHELTER = 5;
+/** Rows painted at a time. Those by the river and in the first wood take longest. */
+const ROWS = 4;
 
 type Texels = Uint8Array<ArrayBuffer> | Uint16Array<ArrayBuffer>;
 
@@ -95,10 +97,8 @@ export class GroundMaps {
     const whole = paintFloor({
       giants: [...near.giants, ...edge.giants], trees: [...near.trees, ...edge.trees], rocks: [...near.rocks, ...edge.rocks], logs: [...near.logs, ...edge.logs], climbers: edge.climbers,
     }, -half, -half, FLOOR, near.limbs);
-    let next = whole.next();
-    while (!next.done) next = whole.next();
-    this.floor.addHome(next.value);
-    this.heights.addHome(paintHeights(-half, -half, HEIGHTS));
+    this.floor.addHome(allOf(whole));
+    this.heights.addHome(allOf(paintHeights(-half, -half, HEIGHTS)));
     this.draw();
   }
 
@@ -125,12 +125,21 @@ export class GroundMaps {
     yield;
     const floor = yield* paintFloor(things, x, z, FLOOR / HOME);
     yield;
-    this.heights.put(ix, iz, paintHeights(x, z, HEIGHTS / HOME));
+    const heights = yield* paintHeights(x, z, HEIGHTS / HOME);
+    this.heights.put(ix, iz, heights);
     this.floor.put(ix, iz, floor);
     return () => {
       this.floor.drop(ix, iz);
       this.heights.drop(ix, iz);
     };
+  }
+}
+
+/** Paints it all at once. */
+function allOf<T>(work: Generator<void, T>): T {
+  for (;;) {
+    const next = work.next();
+    if (next.done) return next.value;
   }
 }
 
@@ -156,7 +165,7 @@ function* paintFloor({ giants, trees, rocks, logs, climbers }: Things, left: num
     for (let k = -0.5; k <= 0.5; k += 0.1) shade(x + Math.cos(yaw) * length * k, z - Math.sin(yaw) * length * k, radius * 0.6, radius * 2, 0.86);
   }
   for (let iz = 0; iz < size; iz++) {
-    if (iz % 16 === 0) yield;
+    if (iz % ROWS === 0) yield;
     for (let ix = 0; ix < size; ix++) {
       const i = iz * size + ix;
       const [x, z] = [left + (ix + 0.5) * texel, back + (iz + 0.5) * texel];
@@ -170,10 +179,11 @@ function* paintFloor({ giants, trees, rocks, logs, climbers }: Things, left: num
 }
 
 /** Height of the ground, or of the water over it, for things to land on. */
-function paintHeights(left: number, back: number, size: number): Uint16Array<ArrayBuffer> {
+function* paintHeights(left: number, back: number, size: number): Generator<void, Uint16Array<ArrayBuffer>> {
   const data = new Uint16Array(size * size);
   const texel = GROUND_SIZE / HEIGHTS;
   for (let j = 0; j < size; j++) {
+    if (j % ROWS === 0) yield;
     for (let i = 0; i < size; i++) {
       const [x, z] = [left + (i + 0.5) * texel, back + (j + 0.5) * texel];
       const ground = groundHeight(x, z);

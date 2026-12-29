@@ -4,6 +4,10 @@ export const worldConfig = {
   piece: 40,
   /** Most time spent on making new ones in each frame, in milliseconds. */
   budget: 2,
+  /** The same at top speed, when land is needed twice as fast. It rises between these two speeds. */
+  rush: { budget: 4, speeds: [8, 14] },
+  /** Seconds of travel that it looks ahead. */
+  ahead: 1.2,
   /** How near each part of a square is made, and how much further off it is before it is put away. */
   reach: {
     /** What can be stood on, run into and climbed. Everything within `sure` is always there. */
