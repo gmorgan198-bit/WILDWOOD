@@ -1,7 +1,7 @@
 /**
  * Checks that every clip and mesh in one creature model is still in another, byte for byte.
  *
- *     node scripts/compare-clips.mjs approved.glb public/assets/creature.glb
+ *     node scripts/compare-clips.mjs approved.glb src/assets/creature.glb
  */
 import fs from 'node:fs';
 

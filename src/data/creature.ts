@@ -1,6 +1,9 @@
+import modelUrl from '../assets/creature.glb?url';
+
 /** Protagonist appearance and animation. Gameplay code must not depend on this. */
 export const creatureConfig = {
-  modelUrl: 'assets/creature.glb',
+  /** Its built name changes with its contents, so new code never meets an old model kept by the browser. */
+  modelUrl,
 
   /** Ground speed each gait clip was made for, printed by art/creature/build.py. */
   gaits: {
