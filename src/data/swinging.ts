@@ -18,6 +18,8 @@ export const swingingConfig = {
   past: 0.8,
   /** Nearest the paws go to the top of the vine and to its loose end. */
   fromTop: 1.1, fromEnd: 0.12,
+  /** Caught faster than this the paws slide, which burns the rest off at this rate, or he would go over the top. */
+  burn: { above: 11, rate: 9 },
   /** The vine runs through the paws as they close, soaking up a hard catch. */
   slip: 0.14,
   /** Pushing the stick, and the swing angle where it stops helping. */

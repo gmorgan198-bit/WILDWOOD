@@ -101,7 +101,7 @@ try {
       const c = spawn(tree.x - Math.sin(a) * 3, tree.z - Math.cos(a) * 3, tree.y + 1.5);
       c.yaw = a;
       run(c, 0.8, {});
-      c.velocity.set(Math.sin(a) * 8.6, 0, Math.cos(a) * 8.6);
+      c.velocity.set(Math.sin(a) * config.speed.bolt, 0, Math.cos(a) * config.speed.bolt);
       const offset = ((i % 7) - 3) * 0.03;
       run(c, 0.7, { x: Math.sin(a + offset), z: Math.cos(a + offset), sprint: true }, () => {
         const gap = Math.hypot(c.position.x - tree.x, c.position.z - tree.z) - 0.3 * tree.scale;
@@ -109,7 +109,7 @@ try {
         highest = Math.max(highest, c.position.y - tree.y);
       });
     }
-    check('trunks are solid at full speed', closest > 0.05, `nearest the bark ${closest.toFixed(2)} m, highest ${highest.toFixed(1)} m`);
+    check('trunks are solid at top speed', closest > 0.05, `nearest the bark ${closest.toFixed(2)} m, highest ${highest.toFixed(1)} m`);
   }
   { // Momentum: sprinting stops over a distance, not at once.
     const c = run(settled(), 1.5, { z: 1, sprint: true });
@@ -301,13 +301,14 @@ try {
     }
   }
   { // Jumping at a trunk catches it at any speed. Running into one does not.
-    for (const [name, runUp, sprint] of [['standing', 0, false], ['jogging', 1.2, false], ['flat out', 3.2, true]]) {
+    for (const [name, runUp, sprint] of [['standing', 0, false], ['jogging', 1.2, false], ['flat out', 3.2, true], ['top speed', 0, true]]) {
       let caught = 0, jolt = 0, near = 9;
-      const reach = { standing: 1.1, jogging: 3.2, 'flat out': 20 }[name];
+      const reach = { standing: 1.1, jogging: 3.2, 'flat out': 20, 'top speed': 4.4 }[name];
       for (const trunk of trunks) {
-        const c = beside(trunk, 1.2, name === 'flat out' ? 2.4 : reach);
+        const c = beside(trunk, 1.2, name === 'flat out' ? 2.4 : name === 'top speed' ? 4.4 : reach);
         const towards = { x: Math.sin(c.yaw), z: Math.cos(c.yaw) };
-        if (sprint) c.velocity.set(towards.x * 8.6, 0, towards.z * 8.6);
+        const pace = name === 'top speed' ? config.speed.bolt : config.speed.charge;
+        if (sprint) c.velocity.set(towards.x * pace, 0, towards.z * pace);
         else run(c, runUp, towards);
         c.step({ ...still, ...towards, sprint, jumpHeld: true, jumpPressed: true }, DT);
         run(c, 0.9, () => ({ ...still, ...towards, sprint, jumpHeld: true }), () => { near = Math.min(near, trunk.surface(c.position.clone().setY(c.position.y + climbingConfig.bodyHeight), bark, out)); });

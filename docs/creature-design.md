@@ -34,8 +34,10 @@ Measured in real cats:
 - Gallop: cheetahs take about 2.4 strides a second at 9 m/s and gain speed by
   reaching further ([Hudson 2012](https://doi.org/10.1242/jeb.066720)). The descent
   is caught by the forelegs first ([Bertram 2009](https://doi.org/10.1098/rsif.2008.0328)).
-- Flat out: about 2.7 strides a second, each a little over four body lengths, close to
-  a cheetah's 3.2 strides and 5.3 m at 17 m/s (same study).
+- Full gallop, 8.6 m/s: about 2.7 strides a second of 3.2 m.
+- Top speed, 16 m/s: 3.3 strides a second of 4.8 m, close to a cheetah's 3.2 strides and
+  5.3 m at 17 m/s (same study). He is far smaller, so each is nearly nine body lengths:
+  true to a cheetah's rhythm rather than to his size.
 - Take-off: about 0.15 s of drive, hip muscles before knee and ankle
   ([Zajac 1981](https://doi.org/10.1242/jeb.91.1.73)).
 

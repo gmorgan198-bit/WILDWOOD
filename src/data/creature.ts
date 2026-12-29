@@ -8,9 +8,10 @@ export const creatureConfig = {
     jog: { speed: 1.45 },
     sprint: { speed: 4.805 },
     charge: { speed: 8.727 },
+    bolt: { speed: 16 },
   },
   /** Speeds between which one gait blends into the next. */
-  gaitBlend: { idleToWalk: [0.03, 0.22], walkToJog: [0.55, 1.05], jogToSprint: [2.0, 3.6], sprintToCharge: [5.4, 8.2] },
+  gaitBlend: { idleToWalk: [0.03, 0.22], walkToJog: [0.55, 1.05], jogToSprint: [2.0, 3.6], sprintToCharge: [5.4, 8.2], chargeToBolt: [9.4, 15.2] },
   /**
    * Climbing clips: bark covered by one cycle in metres, and when each paw holds.
    * Printed by build.py and set in motion.py; the two must agree.
