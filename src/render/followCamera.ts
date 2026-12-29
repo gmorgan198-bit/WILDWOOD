@@ -70,8 +70,9 @@ export class FollowCamera {
       this.focus.set(x, height, z);
       this.started = true;
     }
-    this.focus.x = MathUtils.damp(this.focus.x, x, settings.followDamping, seconds);
-    this.focus.z = MathUtils.damp(this.focus.z, z, settings.followDamping, seconds);
+    const keepUp = Math.max(settings.followDamping, subject.speed / settings.mostBehind);
+    this.focus.x = MathUtils.damp(this.focus.x, x, keepUp, seconds);
+    this.focus.z = MathUtils.damp(this.focus.z, z, keepUp, seconds);
     // Height is softer, so steps and landings don't shake the view.
     this.focus.y = MathUtils.damp(this.focus.y, height, settings.heightDamping, seconds);
     this.focus.y = MathUtils.clamp(this.focus.y, height - 0.9, height + 0.9);
@@ -96,7 +97,8 @@ export class FollowCamera {
 
     const rush = MathUtils.smoothstep(subject.speed, 3, 6);
     const charge = MathUtils.smoothstep(subject.speed, 5.5, 8.6);
-    const fov = MathUtils.damp(camera.fov, settings.fovDegrees + rush * settings.sprintFov + charge * settings.chargeFov, 4, seconds);
+    const bolt = MathUtils.smoothstep(subject.speed, 9, 16);
+    const fov = MathUtils.damp(camera.fov, settings.fovDegrees + rush * settings.sprintFov + charge * settings.chargeFov + bolt * settings.boltFov, 4, seconds);
     if (Math.abs(fov - camera.fov) > 0.01) {
       camera.fov = fov;
       camera.updateProjectionMatrix();

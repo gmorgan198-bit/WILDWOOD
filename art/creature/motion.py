@@ -164,7 +164,7 @@ def paw(phase, duty, travel, lift, flex):
 
 
 # Slow cadence is what makes it read as heavy: about one stride a second at a walk,
-# two at a trot, 2.3 at a gallop and 2.7 flat out. Speed comes from reaching further.
+# two at a trot, 2.3 at a gallop, 2.7 at a full gallop and 3.3 flat out. Speed comes from reaching further.
 # See docs/creature-design.md for what is measured and what is judgement.
 GAITS = {
     # speed (m/s) = travel / (duty * seconds)
@@ -173,6 +173,8 @@ GAITS = {
     "sprint": dict(frames=14, duty=0.165, travel=0.370, lift=0.095, hind=(0.00, 0.08), fore=(0.45, 0.56)),
     # Same footfalls as the sprint, so the two blend, but more of the stride is flight.
     "charge": dict(frames=11, duty=0.125, travel=0.400, lift=0.105, hind=(0.00, 0.07), fore=(0.45, 0.54)),
+    # Longer again: strides of 4.8 m, close to a cheetah's at the same speed.
+    "bolt": dict(frames=9, duty=0.095, travel=0.456, lift=0.075, hind=(0.00, 0.06), fore=(0.45, 0.53)),
 }
 
 
@@ -235,6 +237,11 @@ def charge(rig, t):
     gallop(rig, t, GAITS["charge"], 1)
 
 
+def bolt(rig, t):
+    """Top speed: stretched right out in one float, gathered tight in the other."""
+    gallop(rig, t, GAITS["bolt"], 1.8)
+
+
 def gallop(rig, t, g, effort):
     coil = np.cos(TAU * (t - 0.86))  # +1 gathered under the body, -1 stretched
     float_ = np.cos(TAU * 2 * (t - 0.35))
@@ -249,7 +256,10 @@ def gallop(rig, t, g, effort):
         rig.hind(s, v(-s * 0.026, y, z + 0.075), pitch, curl)
         z, y, pitch, curl = paw(t - g["fore"][k], g["duty"], g["travel"], g["lift"], 78)
         rig.fore(s, v(-s * 0.026, y, z + 0.030 - 0.026 * effort), pitch, curl)
-    rig.tail(2 - 3 * effort + (20 - 4 * effort) * coil - 5 * rock, 0.5 - 1.5 * coil, wave=4, phase=TAU * t)
+    # Beyond a full gallop the tail streams out behind and holds steady against the hips.
+    steady = max(0, effort - 1) / 0.8
+    rig.tail(2 - 3 * effort + (20 - 4 * effort + 14 * steady) * coil - 5 * (1 - steady) * rock + 7 * steady,
+             0.5 - 1.5 * coil - 1.5 * steady, wave=4 - 1.5 * steady, phase=TAU * t)
     for n in NAME.values():
         rig.turn(f"ear{n}", pitch=-32 - 10 * effort)
 
@@ -852,6 +862,7 @@ CLIPS = {
     "tread": (tread, 28, True),
     "undulate": (undulate, 20, True),
     "hover": (hover, 28, True),
+    "bolt": (bolt, GAITS["bolt"]["frames"], True),
 }
 
 

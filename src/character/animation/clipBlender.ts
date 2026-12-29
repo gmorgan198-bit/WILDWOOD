@@ -3,13 +3,13 @@ import { creatureConfig as config } from '../../data/creature';
 import type { CharacterView } from '../character';
 import type { CreatureRig } from './creatureRig';
 
-const NAMES = ['idle', 'walk', 'jog', 'sprint', 'charge', 'launch', 'bound', 'leap', 'fall', 'land',
+const NAMES = ['idle', 'walk', 'jog', 'sprint', 'charge', 'bolt', 'launch', 'bound', 'leap', 'fall', 'land',
   'cling', 'climb', 'climbDown', 'climbLeft', 'climbRight', 'scramble', 'grab',
   'poise', 'balance', 'lurk', 'crawl', 'descend', 'pivot', 'pullUp',
   'glide', 'dive', 'flare', 'swing', 'paddle', 'tread', 'undulate', 'hover'] as const;
 type ClipName = (typeof NAMES)[number];
 type Weights = Record<ClipName, number>;
-const GAITS = ['walk', 'jog', 'sprint', 'charge'] as const;
+const GAITS = ['walk', 'jog', 'sprint', 'charge', 'bolt'] as const;
 
 const BRANCH_GAITS = ['walk', 'jog', 'sprint', 'balance', 'crawl'] as const;
 export type BranchGait = (typeof BRANCH_GAITS)[number];
@@ -238,16 +238,18 @@ export class ClipBlender {
   }
 
   private chooseGaits(wanted: Weights, speed: number): void {
-    const { idleToWalk, walkToJog, jogToSprint, sprintToCharge } = config.gaitBlend;
+    const { idleToWalk, walkToJog, jogToSprint, sprintToCharge, chargeToBolt } = config.gaitBlend;
     const walking = MathUtils.smoothstep(speed, idleToWalk[0], idleToWalk[1]);
     const jogging = MathUtils.smoothstep(speed, walkToJog[0], walkToJog[1]);
     const sprinting = MathUtils.smoothstep(speed, jogToSprint[0], jogToSprint[1]);
     const charging = MathUtils.smoothstep(speed, sprintToCharge[0], sprintToCharge[1]);
+    const bolting = MathUtils.smoothstep(speed, chargeToBolt[0], chargeToBolt[1]);
     wanted.idle = 1 - walking;
     wanted.walk = walking * (1 - jogging);
     wanted.jog = jogging * (1 - sprinting);
     wanted.sprint = sprinting * (1 - charging);
-    wanted.charge = sprinting * charging;
+    wanted.charge = sprinting * charging * (1 - bolting);
+    wanted.bolt = sprinting * charging * bolting;
   }
 
   private easeWeights(wanted: Weights, view: CharacterView, seconds: number): void {

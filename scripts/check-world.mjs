@@ -116,6 +116,35 @@ try {
     check('what is left behind is put away', most < 9000, `at most ${most} solid shapes at once`);
   }
 
+  { // Top speed takes a long clear run. Built up to smoothly, and stopped from.
+    const [x, z, yaw] = [120, 120, 4.29];
+    stream.finish(x, z);
+    const character = new CharacterMovement(physics, new Vector3(x, groundHeight(x, z) + 0.4, z), index, [], new River());
+    character.yaw = yaw;
+    let [last, step, reached, off, late] = [0, 0, 0, 0, 0];
+    const go = (more = {}) => {
+      const before = stream.count(solid);
+      stream.ensure(solid, character.position.x, character.position.z, worldConfig.reach.sure);
+      if (stream.count(solid) > before) late++;
+      stream.update(character.position.x, character.position.z, worldConfig.budget);
+      character.step({ ...still, x: Math.sin(yaw), z: Math.cos(yaw), stickY: 1, sprint: true, viewYaw: yaw, ...more }, DT);
+      step = Math.max(step, Math.abs(character.horizontalSpeed - last));
+      last = character.horizontalSpeed;
+    };
+    for (let i = 1; i <= 420; i++) {
+      go();
+      if (!reached && last > movementConfig.speed.bolt * 0.95) reached = i * DT;
+      if (last > 9 && !character.grounded) off++;
+    }
+    check('top speed reached on a long run', reached > 3.5 && reached < 6 && off === 0, `${last.toFixed(1)} m/s, 95% after ${reached.toFixed(1)} s, ${off} steps off the ground, ${late} pieces late`);
+    check('top speed builds smoothly', step < 0.26 && late === 0, `largest step ${step.toFixed(3)} m/s`);
+    const from = character.position.clone();
+    let steps = 0;
+    while (character.horizontalSpeed > 0 && steps++ < 300) go({ x: 0, z: 0, stickY: 0, sprint: false });
+    const far = character.position.distanceTo(from);
+    check('top speed comes to a stop', steps * DT < 3.2 && far < 22, `${(steps * DT).toFixed(1)} s, ${far.toFixed(1)} m`);
+  }
+
   { // Each is made in short steps. The quickest of three goes leaves out whatever else the computer was doing.
     let [worst, whole] = [0, 0];
     for (let n = 0; n < 8; n++) {

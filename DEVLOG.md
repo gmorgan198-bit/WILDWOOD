@@ -21,7 +21,8 @@ Stage 8, the creature's look, is live (28 Dec 23:40). On the phone Ultra got hot
 19 ms, 2.4 million triangles. The cooler Ultra (29 Dec 03:24) is confirmed much cooler on the phone, without figures.
 Stage 9A, the wood goes on, is live (29 Dec 13:22) and runs smoothly on the phone, without figures.
 Ultra still got a little hot after a few minutes with 9A, with no dropped frames. A lighter setting cooled it.
-Stage 9B, places worth finding, 9C, finding the way, and a cooler Ultra are built and waiting for approval. None has been on the phone.
+Stage 9B, places worth finding, 9C, finding the way, and a cooler Ultra are live (29 Dec 17:21). A top speed of 16 m/s, asked for
+with them, followed the same day. None is confirmed on the phone yet.
 
 ## Done
 - M1 foundation: Vite, strict TypeScript, three.js, GitHub Pages deploy.
@@ -37,6 +38,9 @@ Stage 9B, places worth finding, 9C, finding the way, and a cooler Ultra are buil
   acceleration, and a new pounce (load, drive, stretch, tuck, forepaws land first).
 - Full-speed gallop: a held sprint builds from 5.2 to 8.6 m/s on straight runs, with
   longer strides and a wider view. Sharp turns spend it. Jumps keep it.
+- Top speed, 16 m/s (29 Dec): kept straight for about 5 s, the gallop builds on past 8.6. A new clip, `bolt`, takes longer
+  strides rather than quicker ones; every approved clip is unchanged. He turns wider (about 8 m), and stops in about
+  15 m. A vine caught above 11 m/s slides through the paws, so he is not flung over its branch.
 - Climbing 3A: grab a trunk by jumping at it or with the Climb button, climb up, down,
   diagonally and around, scramble, rest, leap off, drop, step off at the bottom.
   Seven clips, paws locked to the bark, and a grove of three linked trees near the start.
@@ -244,13 +248,13 @@ Roadmap, agreed 27 Dec. Each stage is split into small parts, each approved on i
 working, and the recorded-movement check runs throughout.
 1. Stage 7, climbing: live.
 2. Stage 8, the creature's look: live.
-3. Stage 9, a large world. 9A, the land, is live. 9B, kinds of wood and branching trees with vines, and 9C,
-   remembering the place and the way home, are built.
+3. Stage 9, a large world. 9A, the land, 9B, kinds of wood and branching trees with vines, and 9C,
+   remembering the place and the way home, are live.
 4. Stage 10, big water: lakes, wide and deep rivers, tall waterfalls, perhaps a breath limit. Asked for 29 Dec: large, deep water, and
    underwater caves to explore.
 5. Stage 11, hunting: stalk, chase and pounce on prey. Suggested: no gore. Open: hunger or another reward.
 6. Stage 12, being hunted: predators on the ground, in the trees and in the water, that follow sight, sound and scent.
    Suggested: a caught creature is hurt and can struggle free, losing little if it fails.
 
-Still open from before: heat on Ultra after 10 minutes with the day moving, a second look at the Stage 4 changes, and a
-faster gallop, perhaps 15 to 25 m/s, once the world is larger.
+Still open from before: heat on Ultra after 10 minutes with the day moving, a second look at the Stage 4 changes, and
+the phone test of 9B, 9C, the cooler Ultra and the new top speed.

@@ -200,6 +200,9 @@ export class Swinger {
     push.set(intent.x * help, -config.gravity, intent.z * help);
     push.addScaledVector(velocity, -(config.drag.still + config.drag.perSpeed * velocity.length()));
     velocity.addScaledVector(push, h);
+    const { above, rate } = config.burn;
+    const speed = velocity.length();
+    if (speed > above) velocity.multiplyScalar(MathUtils.lerp(above / speed, 1, Math.exp(-rate * h)));
     centre.addScaledVector(velocity, h);
 
     out.subVectors(centre, vine.anchor);

@@ -23,6 +23,8 @@ export const cameraSettings = {
   sprintFov: 7,
   /** And more again when flat out. */
   chargeFov: 8,
+  /** And at top speed. */
+  boltFov: 3,
   near: 0.05,
   far: 200,
   /** Point above the character's feet that the camera looks at. */
@@ -36,6 +38,8 @@ export const cameraSettings = {
   radiansPerScreenHeight: 3.2,
   /** Higher sticks closer to the character. */
   followDamping: 16,
+  /** However fast it goes, the camera trails no further behind than this, in metres. */
+  mostBehind: 0.6,
   heightDamping: 8,
   returnDamping: 5,
   collisionRadius: 0.12,

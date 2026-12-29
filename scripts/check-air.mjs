@@ -158,8 +158,8 @@ try {
     check('changing length never jerks', look.seen.step < 0.2 && look.seen.kick < 0.5, `largest step ${look.seen.step.toFixed(3)} m, ${look.seen.kick.toFixed(2)} m/s`);
   }
   { // Catching and letting go keep the speed. Hard, fast and off-centre catches included.
-    let caught = 0, tries = 0, worst = { step: 0, kick: 0, turn: 0 }, kept = 1, lost = 0;
-    for (const speed of [2, 5, 8, 11]) for (const off of [-0.5, 0, 0.5]) for (const rise of [-5, 0, 3]) for (const a of [0, 2, 4]) {
+    let caught = 0, tries = 0, worst = { step: 0, kick: 0, turn: 0 }, kept = 1, lost = 0, above = -99;
+    for (const speed of [2, 5, 8, 11, 16]) for (const off of [-0.5, 0, 0.5]) for (const rise of [-5, 0, 3]) for (const a of [0, 2, 4]) {
       const c = new CharacterMovement(physics, new Vector3(0, 3, 0), index, createVines(layout.vines, limbs));
       const vine = c.swinger.vines[1];
       const heading = new Vector3(Math.sin(a), 0, Math.cos(a)), side = new Vector3(heading.z, 0, -heading.x);
@@ -181,13 +181,24 @@ try {
       if (!c.swinger.active) continue;
       caught++;
       run(c, 0.35, still, look);
-      kept = Math.min(kept, c.velocity.length() / Math.max(before, 0.1));
+      if (speed <= 11) kept = Math.min(kept, c.velocity.length() / Math.max(before, 0.1));
       const leaving = c.velocity.clone();
       c.step({ ...still, jumpPressed: true }, DT);
       lost = Math.max(lost, c.velocity.distanceTo(leaving));
       run(c, 0.5, still, look);
-      for (const key of Object.keys(worst)) worst[key] = Math.max(worst[key], look.seen[key]);
+      // A quicker body moves further in a step, so above 11 m/s the limits grow with it.
+      for (const key of Object.keys(worst)) worst[key] = Math.max(worst[key], look.seen[key] / Math.max(speed / 11, 1));
     }
+    // Straight from a running jump at top speed: a high swing, but never over the top, which would be about 5 m.
+    for (const up of [0, 5.8]) for (const [i, vine] of createVines(layout.vines, limbs).entries()) {
+      const c = new CharacterMovement(physics, new Vector3(0, 3, 0), index, createVines(layout.vines, limbs));
+      c.position.copy(vine.anchor).add(new Vector3(0, -Math.min(5, vine.length - 1), -3.2));
+      c.velocity.set(0, up, 16);
+      c.yaw = 0;
+      c.root.copy(c.position);
+      run(c, 4, { ...still, z: 1 }, () => { if (c.swinger.vine === c.swinger.vines[i]) above = Math.max(above, c.position.y - vine.anchor.y); });
+    }
+    check('a catch at top speed never goes over the top', above > -20 && above < 2, `at most ${above.toFixed(1)} m above it`);
     check('catches the vine', caught === tries, `${caught} of ${tries}`);
     check('catching and letting go never snap', worst.step < 0.3 && worst.turn < 0.2 && worst.kick < 1.5, `largest step ${worst.step.toFixed(3)} m, turn ${degrees(worst.turn)} degrees, change ${worst.kick.toFixed(2)} m/s`);
     check('letting go keeps all the speed', lost < 0.35, `changed by ${lost.toFixed(2)} m/s, which is one step of gravity`);
