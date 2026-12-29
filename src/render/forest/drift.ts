@@ -126,7 +126,8 @@ function leafMaterial(shared: WoodUniforms): ShaderMaterial {
         mat3 turn = turnY(yaw) * tip(-cos(beat) * 0.85 * loose + (luck.y - 0.5) * 0.3);
         vec3 place = middle + turn * position * size;
         vNormalAt = turn * normal;
-        vColor = tint;
+        // Golden under larches.
+        vColor = mix(tint, vec3(0.62, 0.34, 0.05) * (0.7 + luck.w * 0.6), texture2D(uFloor, onMap(at)).b * 0.85);
         vSun = woodSun(middle);
         vec4 mvPosition = viewMatrix * vec4(place, 1.0);
         gl_Position = size > 0.001 ? projectionMatrix * mvPosition : vec4(2.0, 2.0, 2.0, 1.0);

@@ -6,8 +6,8 @@ import type { Daylight } from './daylight';
 const AWAY = 29.6;
 
 export interface Lighting {
-  /** Takes on the light of the moment. */
-  update(): void;
+  /** Takes on the light of the moment. `mist` is how many times thicker than usual the haze is here. */
+  update(mist?: number): void;
   /** Keeps the small, sharp shadow area centred on the action. */
   follow(centre: Vector3): void;
   /** @param size dots across the shadow picture. @param extent half the width it covers. */
@@ -32,11 +32,11 @@ export function addLighting(scene: Scene, daylight: Daylight): Lighting {
   frustum.far = 60;
   scene.add(sun, sun.target);
 
-  const update = (): void => {
+  const update = (mist = 1): void => {
     const { colours, numbers } = daylight.now;
     haze.copy(colours.haze);
     fog.color.copy(haze);
-    fog.density = numbers.density;
+    fog.density = numbers.density * mist;
     fill.color.copy(colours.sky);
     fill.groundColor.copy(colours.earth);
     fill.intensity = numbers.fill;

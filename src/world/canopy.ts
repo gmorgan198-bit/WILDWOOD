@@ -53,27 +53,28 @@ export const GREAT_TREES: readonly GreatTree[] = [
 /** A share of a great trunk's height, up to which it can be climbed. Its crown starts above. */
 export const CLIMBED = 0.66;
 
-export function createCanopy(groundHeight: (x: number, z: number) => number): LimbData[] {
-  return GREAT_TREES.flatMap(({ name, x, z, radius, height, boughs }): LimbData[] => {
-    const base = groundHeight(x, z);
-    const trunk: LimbData = {
-      name, kind: 'trunk', climbable: true, climbTo: CLIMBED,
-      // A gentle flare: steeper, and paws could not follow it.
-      points: ([[-0.6, 1.5], [0.4, 1.24], [1.8, 1.07], [4, 1], [height * 0.5, 0.84], [height * 0.75, 0.62], [height, 0.14]] as const)
-        .map(([up, girth], i) => [x + (i > 2 ? Math.sin(i * 2.1) * 0.06 : 0), base + up, z + (i > 2 ? Math.cos(i * 1.7) * 0.06 : 0), girth * radius]),
+export const createCanopy = (groundHeight: (x: number, z: number) => number): LimbData[] => GREAT_TREES.flatMap((tree) => createGreatTree(tree, groundHeight));
+
+/** The trunk, then its branches. */
+export function createGreatTree({ name, x, z, radius, height, boughs }: GreatTree, groundHeight: (x: number, z: number) => number): LimbData[] {
+  const base = groundHeight(x, z);
+  const trunk: LimbData = {
+    name, kind: 'trunk', climbable: true, climbTo: CLIMBED,
+    // A gentle flare: steeper, and paws could not follow it.
+    points: ([[-0.6, 1.5], [0.4, 1.24], [1.8, 1.07], [4, 1], [height * 0.5, 0.84], [height * 0.75, 0.62], [height, 0.14]] as const)
+      .map(([up, girth], i) => [x + (i > 2 ? Math.sin(i * 2.1) * 0.06 : 0), base + up, z + (i > 2 ? Math.cos(i * 1.7) * 0.06 : 0), girth * radius]),
+  };
+  return [trunk, ...boughs.map(({ to, up, long, rise = 0.25 }, i): LimbData => {
+    const far = Math.hypot(to[0] - x, to[1] - z);
+    const [dx, dz] = [(to[0] - x) / far, (to[1] - z) / far];
+    const bend = i % 2 ? 0.28 : -0.28;
+    const at = (along: number, side: number, high: number, girth: number): readonly [number, number, number, number] =>
+      [x + dx * along - dz * side, base + up + high, z + dz * along + dx * side, girth];
+    return {
+      name: `${name} branch ${i + 1}`, kind: 'branch', climbable: true, climbTo: 0.93,
+      points: [at(0, 0, -0.45, 0.3), at(radius + 0.5, 0, -0.08, 0.26), at(long * 0.5, bend, 0, 0.2), at(long * 0.8, bend * 0.6, rise * 0.5, 0.15), at(long, 0, rise, 0.09)],
     };
-    return [trunk, ...boughs.map(({ to, up, long, rise = 0.25 }, i): LimbData => {
-      const far = Math.hypot(to[0] - x, to[1] - z);
-      const [dx, dz] = [(to[0] - x) / far, (to[1] - z) / far];
-      const bend = i % 2 ? 0.28 : -0.28;
-      const at = (along: number, side: number, high: number, girth: number): readonly [number, number, number, number] =>
-        [x + dx * along - dz * side, base + up + high, z + dz * along + dx * side, girth];
-      return {
-        name: `${name} branch ${i + 1}`, kind: 'branch', climbable: true, climbTo: 0.93,
-        points: [at(0, 0, -0.45, 0.3), at(radius + 0.5, 0, -0.08, 0.26), at(long * 0.5, bend, 0, 0.2), at(long * 0.8, bend * 0.6, rise * 0.5, 0.15), at(long, 0, rise, 0.09)],
-      };
-    })];
-  });
+  })];
 }
 
 /** Vines hanging in the gaps. */

@@ -1,14 +1,15 @@
-import { Group, MathUtils, type Material, Mesh } from 'three';
+import { Color, Group, MathUtils, type Material, Mesh } from 'three';
 import { forestConfig, qualityLevels, type Quality } from '../../data/forest';
 import { worldConfig } from '../../data/world';
 import { patches } from '../../world/forest';
-import { createPieceGeometry } from '../../world/geometry';
+import { createLimbGeometry, createPieceGeometry } from '../../world/geometry';
 import { GROUND_SIZE, seededRandom } from '../../world/layout';
+import { Limb, limbPoint } from '../../world/limb';
 import { nearRiver } from '../../world/river';
 import type { Layer } from '../../world/stream';
-import { growth, type Things, type Wilds } from '../../world/wild';
+import { type Climber, growth, type Things, type Wilds, woodsAt } from '../../world/wild';
 import type { GroundMaps } from './groundMaps';
-import { barkTint, giantCrown, giantTrunk, mossOn, plant, rockOf, rootsOnSlope, slimCrown, slimTrunk, type Taken, takenBy } from './planting';
+import { barkTint, climberCrown, giantCrown, giantTrunk, larchCrown, mossOn, place, plant, rockOf, rootsOnSlope, slimCrown, slimTrunk, type Taken, takenBy } from './planting';
 import { type PlantKind, plantKinds } from './plantKinds';
 import type { Planted, Scatter } from './scatter';
 import type { ShadeMap } from './shadeMap';
@@ -24,7 +25,7 @@ const PART = PIECE / 2;
 
 /** One of the kinds drawn in more than one shape, by how far off they are. */
 export type Shapes = readonly Scatter[];
-export type Kinds = Record<'giantTrunks' | 'giantCrowns' | 'roots' | 'slimTrunks' | 'slimCrowns' | 'rocks' | 'moss' | keyof typeof plantKinds, Shapes>;
+export type Kinds = Record<'giantTrunks' | 'giantCrowns' | 'roots' | 'slimTrunks' | 'slimCrowns' | 'larchCrowns' | 'climberCrowns' | 'sprays' | 'curtains' | 'rocks' | 'moss' | keyof typeof plantKinds, Shapes>;
 
 /** What is drawn of the land beyond the first wood. It joins the same draws as what grows in the wood. */
 export class WildForest {
@@ -36,7 +37,7 @@ export class WildForest {
   private readonly rich: Layer = { reach: -1, urgent: 6, build: (ix, iz) => this.buildPlants(ix, iz, ['moreFerns'], false) };
   private readonly close: Layer = { reach: -1, urgent: 10, build: (ix, iz) => this.buildPlants(ix, iz, ['grass'], true) };
 
-  constructor(private readonly wilds: Wilds, private readonly kinds: Kinds, private readonly shade: ShadeMap, private readonly ground: GroundMaps, private readonly floor: Material, private readonly bark: Material) {
+  constructor(private readonly wilds: Wilds, private readonly kinds: Kinds, private readonly shade: ShadeMap, private readonly ground: GroundMaps, private readonly floor: Material, private readonly bark: Material, private readonly climbed: Material) {
     this.layers = [this.land, this.maps, this.plants, this.rich, this.close];
   }
 
@@ -55,7 +56,7 @@ export class WildForest {
   private *buildLand(ix: number, iz: number): Generator<void, () => void> {
     const things = this.things(ix, iz);
     yield;
-    const { giants, trees, rocks, logs } = things;
+    const { giants, trees, rocks, logs, climbers } = things;
     const undo: (() => void)[] = [];
     const add = (shapes: Shapes, planted: readonly Planted[]): void => {
       for (const shape of shapes) undo.push(shape.add(planted));
@@ -80,12 +81,25 @@ export class WildForest {
     add(kinds.roots, [
       ...giants.map(({ x, z, radius, tall, yaw, tint }) => rootsOnSlope(x, z, yaw, [radius, tall, radius], radius * 2.4, barkTint(tint))),
       ...trees.map(({ x, z, scale }) => rootsOnSlope(x, z, x * 7 + z, [0.27 * scale, 0.27 * scale, 0.27 * scale], 0.7 * scale, barkTint(0.5))),
+      ...climbers.map(({ x, z, radius }) => rootsOnSlope(x, z, x * 7 + z, [radius * 1.35, radius * 1.35, radius * 1.35], radius * 2.6, barkTint(0.5))),
     ]);
     add(kinds.slimTrunks, trees.map(slimTrunk));
-    add(kinds.slimCrowns, trees.map(slimCrown));
+    add(kinds.slimCrowns, trees.filter(({ larch }) => !larch).map(slimCrown));
+    add(kinds.larchCrowns, trees.filter(({ larch }) => larch).map(larchCrown));
+    add(kinds.climberCrowns, climbers.map(climberCrown));
     add(kinds.rocks, rocks.map(rockOf));
-    undo.push(this.shade.add(giants, trees));
+    undo.push(this.shade.add(giants, trees, climbers.flatMap(({ limbs }) => limbs)));
     yield;
+    for (const climber of climbers) {
+      const limbs = climber.limbs.map((limb) => new Limb(limb));
+      yield;
+      mesh(createLimbGeometry(limbs), this.climbed, true);
+      yield;
+      const { sprays, curtains } = leavesOf(climber, limbs);
+      add(kinds.sprays, sprays);
+      add(kinds.curtains, curtains);
+      yield;
+    }
     if (logs.length) mesh(fallenLogs(logs), this.bark, true);
     return () => {
       for (const each of undo) each();
@@ -98,8 +112,9 @@ export class WildForest {
     const undo: (() => void)[] = [];
     const things = this.things(ix, iz);
     if (Math.hypot(Math.max(Math.abs(left), Math.abs(left + PIECE)), Math.max(Math.abs(back), Math.abs(back + PIECE))) > SOWN) {
-      const { trees, rocks, logs } = takenBy(this.wilds.within(left - 4, back - 4, left + PIECE + 4, back + PIECE + 4));
-      const taken = [...trees, ...rocks, ...logs];
+      const beside = this.wilds.within(left - 4, back - 4, left + PIECE + 4, back + PIECE + 4);
+      const { trees, rocks, logs } = takenBy(beside);
+      const taken = [...trees, ...rocks, ...logs, ...beside.climbers.map(({ x, z, radius }) => ({ x, z, r: radius * 1.6 }))];
       for (const [n, name] of names.entries()) {
         const kind: PlantKind = plantKinds[name];
         const random = seededRandom(Math.imul(ix, 40503) ^ Math.imul(iz, 65599) ^ Math.imul(kind.salt + 1, 7919) ^ n);
@@ -126,7 +141,7 @@ export class WildForest {
     };
   }
 
-  private *sow({ count, thickest, least, salt, size, light }: PlantKind, left: number, back: number, things: Things, taken: readonly Taken[], random: () => number): Generator<void, Planted[]> {
+  private *sow({ count, thickest, least, salt, size, light, among }: PlantKind, left: number, back: number, things: Things, taken: readonly Taken[], random: () => number): Generator<void, Planted[]> {
     const giants = things.giants.filter(({ x, z }) => x >= left && x < left + PART && z >= back && z < back + PART);
     const open = (count * (1 - HOSTED) * PART ** 2) / (Math.PI * SOWN ** 2);
     const hosted = (giants.length * count * HOSTED) / forestConfig.giants.count;
@@ -142,10 +157,39 @@ export class WildForest {
       if (Math.hypot(x, z) < SOWN) continue;
       const here = growth(x, z);
       const drift = MathUtils.smoothstep(patches(x + salt, z - salt * 0.7), -0.7, 0.5);
-      if (here < least || random() > Math.max(here, least * 3) * lerp(0.3, 1, drift) * thickest || nearRiver(x, z, 0.5)) continue;
+      const { larch, stones, hollow } = woodsAt(x, z);
+      const more = 1 + larch * (among[0] - 1) + stones * (among[1] - 1) + hollow * (among[2] - 1);
+      if (here < least || random() > Math.max(here, least * 3) * lerp(0.3, 1, drift) * thickest * more || nearRiver(x, z, 0.5)) continue;
       if (taken.some((spot) => Math.hypot(x - spot.x, z - spot.z) < spot.r)) continue;
       found.push(plant(random, x, z, here, size, light));
     }
     return found;
   }
+}
+
+/** Leafy twigs low on the flanks of a great tree's branches and at their ends, and moss that hangs from those without vines. */
+function leavesOf({ x, z, vines }: Climber, limbs: readonly Limb[]): { sprays: Planted[]; curtains: Planted[] } {
+  const random = seededRandom(Math.imul(Math.round(x * 10), 7331) ^ Math.round(z * 10));
+  const at = limbPoint();
+  const [sprays, curtains]: [Planted[], Planted[]] = [[], []];
+  const spray = (px: number, py: number, pz: number, size: number): void => {
+    sprays.push({ matrix: place(px, py, pz, random() * 7, size, size, size), colour: new Color().setHSL(lerp(0.2, 0.27, random()), 0.16, lerp(0.75, 0.98, random())) });
+  };
+  for (const limb of limbs) {
+    if (limb.data.kind === 'trunk') continue;
+    for (let along = limb.length * 0.35; along < limb.length * 0.8; along += 0.32) {
+      const { centre, axis, radius } = limb.at(along, at);
+      const side = random() < 0.5 ? 1 : -1;
+      spray(centre.x + axis.z * side * (radius + 0.22), centre.y - radius - lerp(0.12, 0.4, random()), centre.z - axis.x * side * (radius + 0.22), lerp(0.8, 1.3, random()));
+    }
+    const from = limb.length * 0.8;
+    for (let i = Math.round((limb.length - from) * 24) + 10; i > 0; i--) {
+      const { centre } = limb.at(lerp(from, limb.length, random()), at);
+      spray(centre.x + (random() - 0.5) * 0.5, centre.y + (random() - 0.35) * 0.35, centre.z + (random() - 0.5) * 0.5, lerp(0.8, 1.4, random()));
+    }
+    if (vines.some((vine) => vine.limb === limb.data.name)) continue;
+    const { centre, axis, radius } = limb.at(limb.length * 0.93, at);
+    curtains.push({ matrix: place(centre.x, centre.y - radius, centre.z, Math.atan2(axis.x, axis.z) + Math.PI / 2, 0.7, lerp(0.4, 0.75, random()), 0.7) });
+  }
+  return { sprays, curtains };
 }

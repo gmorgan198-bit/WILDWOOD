@@ -14,7 +14,7 @@ import type { VineData } from './vine';
  * Where everything in the test world is, as plain data. Rendering and physics
  * both build from this, so what you see is what you collide with.
  */
-export interface Tree { x: number; y: number; z: number; scale: number; yaw: number; tint: number }
+export interface Tree { x: number; y: number; z: number; scale: number; yaw: number; tint: number; /** A pale larch with golden needles. */ larch?: boolean }
 export interface Rock { x: number; y: number; z: number; size: [number, number, number]; turn: [number, number, number] }
 export interface Block { position: [number, number, number]; size: [number, number, number]; pitch: number }
 export interface Log { position: [number, number, number]; radius: number; length: number; yaw: number; /** Lift of one end, in radians. */ pitch?: number }

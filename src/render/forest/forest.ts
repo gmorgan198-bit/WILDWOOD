@@ -20,7 +20,7 @@ import { Drift } from './drift';
 import { createBarkPictures, createLeafPicture, createLitterPicture } from './pictures';
 import { GroundMaps } from './groundMaps';
 import { type PlantKind, plantKinds } from './plantKinds';
-import { giantCrown, giantTrunk, mossOn, place, plant, rockOf, roots, slimCrown, slimTrunk, takenBy } from './planting';
+import { climberCrown, giantCrown, giantTrunk, mossOn, place, plant, rockOf, roots, slimCrown, slimTrunk, takenBy } from './planting';
 import { type Planted, Scatter } from './scatter';
 import * as shapes from './shapes';
 import { ShadeMap } from './shadeMap';
@@ -74,12 +74,12 @@ export class Forest {
     this.shafts = createShafts(this.shared);
     this.drift = new Drift(this.shared, this.maps.heightPicture);
     const [giants, slim] = [this.addGiants(), this.addSlim()];
-    this.addClimbing(limbs);
+    const climbers = this.addClimbing(limbs);
     this.addStill();
     this.crag = new CragMesh(this.stone);
     this.home.add(this.crag.node);
-    const kinds: Kinds = { ...giants, ...slim, ...this.addUndergrowth(), moss: this.addMoss(), rocks: this.addRocks() };
-    this.wild = new WildForest(wilds, kinds, this.shade, this.maps, this.ground, this.barkOf(0xb9a892, 0.62));
+    const kinds: Kinds = { ...giants, ...slim, ...climbers, ...this.addUndergrowth(), moss: this.addMoss(), rocks: this.addRocks() };
+    this.wild = new WildForest(wilds, kinds, this.shade, this.maps, this.ground, this.barkOf(0xb9a892, 0.62), this.barkOf(0xc9b8a4, 0.4));
     this.node.add(this.home, this.wild.node, createSky(this.shared), this.shafts, this.drift.node);
     scene.add(this.node);
   }
@@ -116,6 +116,11 @@ export class Forest {
     return scatter;
   }
 
+  private casting(scatter: Scatter, near: number, far: number): Scatter {
+    scatter.mesh.castShadow = true;
+    return this.layer(scatter, near, far);
+  }
+
   private addGiants(): Pick<Kinds, 'giantTrunks' | 'giantCrowns' | 'roots'> {
     const { giants, trees, limbs } = this.layout;
     const [trunks, crowns] = [giants.map(giantTrunk), giants.map(giantCrown)];
@@ -134,7 +139,7 @@ export class Forest {
     };
   }
 
-  private addSlim(): Pick<Kinds, 'slimTrunks' | 'slimCrowns'> {
+  private addSlim(): Pick<Kinds, 'slimTrunks' | 'slimCrowns' | 'larchCrowns'> {
     const { trees } = this.layout;
     const crowns = trees.map(slimCrown);
     const trunk = (up: number): number => SLIM.radius * (1 - (0.8 * up) / SLIM.height);
@@ -144,6 +149,11 @@ export class Forest {
       slimCrowns: [
         this.layer(new Scatter(shapes.conifer(34, 2, 3.6, SLIM.height, 2.1, trunk, 4, 8), leaf, crowns, 9, 20, 3), 0, 26),
         this.layer(new Scatter(shapes.conifer(18, 1, 3.6, SLIM.height, 2.5, trunk, 0, 8), leaf, crowns, 9, 20, 3), 26, 80),
+      ],
+      // Lighter and softer, and leafy lower down. None grow in the first wood.
+      larchCrowns: [
+        this.layer(new Scatter(shapes.conifer(44, 2, 2.9, SLIM.height, 1.8, trunk, 0, 21), leaf, [], 9, 20, 3), 0, 26),
+        this.layer(new Scatter(shapes.conifer(24, 1, 2.9, SLIM.height, 2.1, trunk, 0, 21), leaf, [], 9, 20, 3), 26, 80),
       ],
     };
   }
@@ -157,7 +167,7 @@ export class Forest {
   }
 
   /** The climbing trees. Leaves grow past where the creature climbs, so they never hide it. */
-  private addClimbing(limbs: readonly Limb[]): void {
+  private addClimbing(limbs: readonly Limb[]): Pick<Kinds, 'climberCrowns' | 'sprays' | 'curtains'> {
     // One mesh for each tree, so only trees in view, or near enough to cast a shadow, are drawn.
     const material = this.barkOf(0xc9b8a4, 0.4);
     const trees = new Map<string, Limb[]>();
@@ -203,10 +213,13 @@ export class Forest {
     (all[1] as InstancedMesh).setColorAt(0, tint.set(0xffffff));
     for (const mesh of [...barks, ...all]) mesh.castShadow = mesh.receiveShadow = true;
     this.home.add(...barks, ...all);
-    // Crowns begin above the highest place a great tree can be climbed to.
-    const crowns = GREAT_TREES.map(({ x, z, height }): Planted => ({ matrix: place(x, groundHeight(x, z), z, x, 1, height / 27, 1), colour: new Color().setHSL(0.25, 0.14, 0.82) }));
     const inside = (up: number): number => lerp(0.7, 0.12, up / 27);
-    this.layer(new Scatter(shapes.conifer(64, 2, 27 * CLIMBED + 1.2, 27.5, 6.4, inside, 0, 14), leaf, crowns, 9, 30, 6), 0, 95);
+    return {
+      climberCrowns: [this.layer(new Scatter(shapes.conifer(64, 2, 27 * CLIMBED + 1.2, 27.5, 6.4, inside, 0, 14), leaf, GREAT_TREES.map(climberCrown), 9, 30, 6), 0, 95)],
+      // Of the trees beyond the first wood.
+      sprays: [this.casting(new Scatter(shapes.leafSpray(), leaf, [], 9, 1, 2), 0, 70)],
+      curtains: [this.layer(new Scatter(shapes.mossCurtain(), leaf, [], 9, 1, 3), 0, 70)],
+    };
   }
 
   /** Fallen trunks. */

@@ -19,7 +19,8 @@ Calmer side climbing, asked for after phone testing, is live (28 Dec 19:28).
 Stage 7B, under branches, is live. Stage 7 is done.
 Stage 8, the creature's look, is live (28 Dec 23:40). On the phone Ultra got hot after a few minutes: 53 frames a second,
 19 ms, 2.4 million triangles. The cooler Ultra (29 Dec 03:24) is confirmed much cooler on the phone, without figures.
-Stage 9A, the wood goes on, is live (29 Dec 13:22) and waiting for a phone test.
+Stage 9A, the wood goes on, is live (29 Dec 13:22) and runs smoothly on the phone, without figures.
+Stage 9B, places worth finding, is built and waiting for approval. It has not been on the phone.
 
 ## Done
 - M1 foundation: Vite, strict TypeScript, three.js, GitHub Pages deploy.
@@ -84,7 +85,7 @@ Stage 9A, the wood goes on, is live (29 Dec 13:22) and waiting for a phone test.
 - Stage 8: layered fur, long on the neck, cheeks, chest and tail and short on the face and paws. It stirs, lies flat when
   wet and dries. Streaked eyes whose pupils open at night, a leathery nose with nostrils, 28 curved whiskers and brow hairs.
 - Stage 9A: the world is 1 km across, with the first wood in its middle. Beyond it are hills, animal paths, clearings, about
-  14,500 trees that can all be climbed, boulders, fallen trunks, plants, and the animals. It loads round the creature.
+  13,600 trees that can all be climbed, boulders, fallen trunks, plants, and the animals. It loads round the creature.
 
 ## Decisions
 - Land beyond the first wood is worked out from each place alone (`src/world/wild.ts`, numbers in `src/data/world.ts`), so it
@@ -93,6 +94,10 @@ Stage 9A, the wood goes on, is live (29 Dec 13:22) and waiting for a phone test.
   Solid things are made within 46 m, and at once if they are ever missing within 9 m, so there is always ground.
 - What is new joins the draws of the first wood (`Scatter.add`), so draw calls hardly change. The maps of trunk shadows, floor
   and height follow the creature in steps of 20 m, which are whole dots of each map, so nothing shifts when they move.
+- Stage 9B: three more kinds of wood from about 100 m out (`woodsAt` in `src/world/wild.ts`): golden larches, stony ground with
+  boulders to climb, and misty ferny hollows with the widest trees. 81 stands of four to six great branching trees (`stand`),
+  with vines, in a ring so that each can be jumped round. The nearest is 122 m from the start.
+- `check-stands.mjs` climbs, jumps round and swings in four of them, and checks that each kind of wood is there.
 - `check-world.mjs` sprints 1.6 km through it, climbs trees far out, and checks that nothing is left behind.
 - The creature's look is `src/render/creature/`, numbers in `src/data/creatureLook.ts`. It is laid over the same model file at
   the start: it reads the bones and never writes to them. All 49 filmed moves have the same bones as the build before it.
@@ -207,9 +212,9 @@ Stage 9A, the wood goes on, is live (29 Dec 13:22) and waiting for a phone test.
   redistribution, and log them in `ASSETS.md`.
 
 ## Known issues
-- 9A is not tested on the phone. Loading while running flat out added about 2 ms of processor time a frame on a computer. Near
+- 9B is not tested on the phone. Its vines and the leaves on its branches appear at 46 and 70 m. Loading while running flat out added about 2 ms of processor time a frame on a computer. Near
   the edge of the first wood Ultra draws up to 15% more triangles than before, as there was nothing beyond it.
-- The new land has no branches to walk on, vines or water yet. The edge of the world is an unseen wall at 500 m.
+- The new land has no water yet. The edge of the world is an unseen wall at 500 m.
 - The low sun now throws shadows of the new trees into the edge of the first wood.
 - The mouth does not open and there are no expressions but blinking. Those need a resculpted model.
 - 6A was reported smooth on the phone on High, without figures. Heat after 10 minutes is not recorded.
@@ -233,8 +238,7 @@ Roadmap, agreed 27 Dec. Each stage is split into small parts, each approved on i
 working, and the recorded-movement check runs throughout.
 1. Stage 7, climbing: live.
 2. Stage 8, the creature's look: live.
-3. Stage 9, a large world. 9A, the land, is live. 9B: places worth finding, such as different kinds of wood, and more branching
-   trees with vines. 9C: remembering where the creature was, and a gentle way to find home.
+3. Stage 9, a large world. 9A, the land, is live. 9B, kinds of wood and branching trees with vines, is built. 9C: remembering where the creature was, and a gentle way to find home.
 4. Stage 10, big water: lakes, wide and deep rivers, tall waterfalls, perhaps a breath limit.
 5. Stage 11, hunting: stalk, chase and pounce on prey. Suggested: no gore. Open: hunger or another reward.
 6. Stage 12, being hunted: predators on the ground, in the trees and in the water, that follow sight, sound and scent.

@@ -1,4 +1,5 @@
 import { Color, Euler, MathUtils, Matrix4, Vector3 } from 'three';
+import type { GreatTree } from '../../world/canopy';
 import type { Giant } from '../../world/forest';
 import { giantRadius } from '../../world/giant';
 import { groundHeight, type Log, type Rock, type Tree } from '../../world/layout';
@@ -21,8 +22,13 @@ export function place(x: number, y: number, z: number, yaw: number, sx: number, 
 
 export const giantTrunk = ({ x, y, z, radius, tall, yaw, tint }: Giant): Planted => ({ matrix: place(x, y, z, yaw, radius, tall, radius), colour: barkTint(tint) });
 export const giantCrown = ({ x, y, z, tall, yaw, tint }: Giant): Planted => ({ matrix: place(x, y, z, yaw, 1, tall, 1), colour: new Color().setHSL(0.27, 0.12, 0.6 + tint * 0.25) });
-export const slimTrunk = ({ x, y, z, scale, yaw, tint }: Tree): Planted => ({ matrix: place(x, y, z, yaw, scale, scale, scale), colour: new Color().setHSL(0.09, 0.08, 0.5 + tint * 0.25) });
+/** The bark of larches is paler. */
+export const slimTrunk = ({ x, y, z, scale, yaw, tint, larch }: Tree): Planted => ({ matrix: place(x, y, z, yaw, scale, scale, scale), colour: larch ? new Color(0.95, 1.35, 1.7).multiplyScalar(1.1 + tint * 0.4) : new Color().setHSL(0.09, 0.08, 0.5 + tint * 0.25) });
 export const slimCrown = ({ x, y, z, scale, yaw, tint }: Tree): Planted => ({ matrix: place(x, y, z, yaw, scale, scale, scale), colour: new Color().setHSL(0.24, 0.16, 0.72 + tint * 0.26) });
+/** From old gold to a little green still. */
+export const larchCrown = ({ x, y, z, scale, yaw, tint }: Tree): Planted => ({ matrix: place(x, y, z, yaw, scale, scale, scale), colour: new Color(4.6 - tint * 1.6, 1.45, 0.2) });
+/** Crowns of the great branching trees begin above the highest place they can be climbed to. */
+export const climberCrown = ({ x, z, height }: GreatTree): Planted => ({ matrix: place(x, groundHeight(x, z), z, x, 1, height / 27, 1), colour: new Color().setHSL(0.25, 0.14, 0.82) });
 
 export const rockOf = ({ x, y, z, size, turn }: Rock): Planted => ({ matrix: new Matrix4().makeRotationFromEuler(new Euler(...turn)).scale(new Vector3(...size)).setPosition(x, y, z) });
 

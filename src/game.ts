@@ -26,7 +26,7 @@ import { createStems, type Stems } from './world/stem';
 import { River } from './world/river';
 import { solidLayer } from './world/solid';
 import { type Layer, Stream } from './world/stream';
-import { Wilds } from './world/wild';
+import { Wilds, woodsAt } from './world/wild';
 import { createVines, type Vine } from './world/vine';
 import { VineMesh } from './world/vineMesh';
 import { Wildlife } from './wildlife/wildlife';
@@ -61,7 +61,7 @@ export class Game {
   private viewHeight = 1;
   private nearby: Interactable | null = null;
 
-  private constructor(layout: WorldLayout, physics: PhysicsWorld, limbs: readonly Limb[], stems: Stems, vines: readonly Vine[], rig: CreatureRig, private readonly input: PlayerInput, preferences: Preferences) {
+  private constructor(layout: WorldLayout, physics: PhysicsWorld, limbs: readonly Limb[], stems: Stems, vines: Vine[], rig: CreatureRig, private readonly input: PlayerInput, preferences: Preferences) {
     this.lighting = addLighting(this.scene, this.daylight);
     const wilds = new Wilds(layout);
     this.forest = new Forest(this.scene, layout, wilds, limbs, this.daylight.uniforms);
@@ -69,7 +69,7 @@ export class Game {
     this.world = addSwing(this.scene, this.forest.wood, this.forest.stone);
     this.look = new CreatureLook(rig.model);
     const index = new LimbIndex([...limbs, ...stems.trees, ...stems.giants]);
-    this.solid = solidLayer(wilds, physics, index, stems);
+    this.solid = solidLayer(wilds, physics, index, stems, vines);
     this.stream = new Stream([this.solid, ...this.forest.wild.layers]);
     this.setQuality(preferences.quality);
     this.setTime(preferences.timeOfDay);
@@ -166,9 +166,9 @@ export class Game {
   present(alpha: number, seconds: number): void {
     const view = this.character.update(alpha);
     this.daylight.update(seconds);
-    this.lighting.update();
+    this.lighting.update(1 + worldConfig.woods.mist * woodsAt(view.position.x, view.position.z).hollow);
     this.world.interpolate(alpha);
-    this.vines.update(alpha);
+    this.vines.update(alpha, view.position);
     this.animator.update(view, seconds);
     this.camera.update(this.input.readLook(), view, seconds);
     const under = this.under = this.water.update(view, this.camera.camera, alpha, seconds, this.viewHeight);
