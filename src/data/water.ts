@@ -7,10 +7,18 @@ export const waterLook = {
   murk: 0.5,
   /** The view with the camera under water. */
   under: { fog: 0x344f45, density: 0.17 },
+  /** Lakes are clearer, and darken by this much for each metre further down. */
+  lake: { fog: 0x2f5a55, density: 0.12, dim: 0.075 },
+  /** Past the first number of metres, each further one takes away only this much light, so a deep bed can still be made out. */
+  deep: [2.7, 0.06],
+  /** Soft light from all round that shows deep things to an eye under water. */
+  glow: [0.08, 0.46, 0.38],
   /** Metres covered by one repeat of the two ripple patterns, and how strong each is. */
   normals: { scales: [2.6, 1.1], strength: [0.16, 0.12], flowSeconds: 1.6 },
   /** Metres either side of the surface that the camera never rests in. */
   cameraGap: 0.09,
+  /** Sunbeams seen under water in a lake: how far round the eye, how long and wide, and how they weaken with each metre down. */
+  beams: { count: 70, spread: 13, length: 12, width: 0.9, strength: 0.16, fade: 0.09 },
   caustics: { scale: 1.7, strength: 0.85, deepest: 2.6 },
   /** Side of each face of the two reflection pictures, in pixels. */
   reflection: 128,

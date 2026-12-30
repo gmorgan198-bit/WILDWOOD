@@ -10,7 +10,7 @@ import { createLimbGeometry } from '../../world/geometry';
 import { GIANT_HEIGHT, giantRadius } from '../../world/giant';
 import { groundHeight, nearCrag, seededRandom, type WorldLayout } from '../../world/layout';
 import type { Limb } from '../../world/limb';
-import { nearRiver } from '../../world/river';
+import { nearWater } from '../../world/river';
 import { SLIM } from '../../world/slim';
 import type { Wilds } from '../../world/wild';
 import type { DaylightUniforms } from '../daylight';
@@ -87,6 +87,11 @@ export class Forest {
   private teach(material: MeshStandardMaterial, options: WoodOptions): MeshStandardMaterial {
     woodland(material, this.shared, options);
     return material;
+  }
+
+  /** The light of the wood, for something made elsewhere and drawn later. */
+  teachPlain(material: MeshStandardMaterial): void {
+    this.teach(material, { kind: 'plain' });
   }
 
   private barkOf(colour: number, moss: number): MeshStandardMaterial {
@@ -247,7 +252,7 @@ export class Forest {
         if (Math.hypot(x, z) > 72) continue;
         const growth = undergrowth(x, z, false);
         const drift = MathUtils.smoothstep(patches(x + salt, z - salt * 0.7), -0.7, 0.5);
-        if (growth < least || random() > Math.max(growth, least * 3) * lerp(0.3, 1, drift) * thickest || nearRiver(x, z, 0.5)) continue;
+        if (growth < least || random() > Math.max(growth, least * 3) * lerp(0.3, 1, drift) * thickest || nearWater(x, z, 0.5)) continue;
         if (taken.some((spot) => Math.hypot(x - spot.x, z - spot.z) < spot.r)) continue;
         found.push(plant(random, x, z, growth, size, light));
       }

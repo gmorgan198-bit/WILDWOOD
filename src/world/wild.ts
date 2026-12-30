@@ -4,8 +4,9 @@ import { worldConfig as config } from '../data/world';
 import { createGreatTree, type GreatTree } from './canopy';
 import { type Giant, patches, undergrowth } from './forest';
 import { GIANT_HEIGHT } from './giant';
-import { groundHeight, type Log, nearCrag, type Rock, seededRandom, type Tree, type WorldLayout } from './layout';
-import { nearRiver } from './river';
+import { groundHeight, type Log, nearCrag, riverGround, type Rock, seededRandom, type Tree, type WorldLayout } from './layout';
+import { nearWater } from './river';
+import { lakeIn, lakeRocks, nearLake } from './lake';
 import type { LimbData } from './limb';
 import { SLIM } from './slim';
 import type { VineData } from './vine';
@@ -15,7 +16,7 @@ const { sin, cos } = Math;
 
 /** A great branching tree out in the wilds, and what hangs from it. */
 export interface Climber extends GreatTree { readonly limbs: readonly LimbData[]; readonly vines: readonly VineData[] }
-export interface Things { giants: Giant[]; trees: Tree[]; rocks: Rock[]; logs: Log[]; climbers: Climber[] }
+export interface Things { giants: Giant[]; trees: Tree[]; rocks: Rock[]; logs: Log[]; climbers: Climber[]; /** Lying in a lake. */ sunken: Rock[] }
 /** A ring of them, `radius` from its middle to each. */
 export interface Stand { x: number; z: number; radius: number; climbers: Climber[] }
 /** What may stand in one small square, before anything gives way to anything else. */
@@ -75,7 +76,9 @@ export class Wilds {
       }
       return found;
     };
+    const lake = lakeIn(left, back, right, front);
     return {
+      sunken: lake ? lakeRocks(lake, seededRandom(Math.round(lake.x * 31 + lake.z)), groundHeight).filter(({ x, z }) => x >= left && x < right && z >= back && z < front) : [],
       giants: all<Giant>(config.giants.cell, (ix, iz) => this.giant(ix, iz)),
       trees: [...all<Tree>(config.slender.cell, (ix, iz) => this.slender(ix, iz)), ...all<Tree>(config.larches.cell, (ix, iz) => this.larch(ix, iz))],
       rocks: [...all<Rock>(config.rocks.cell, (ix, iz) => this.rock(ix, iz)), ...all<Rock>(config.stones.cell, (ix, iz) => this.stone(ix, iz))],
@@ -97,6 +100,7 @@ export class Wilds {
     return found;
   }
 
+  /** Chosen by the land as it was before the lakes, or their level shores would draw the rings to them. */
   private stand(ix: number, iz: number): Stand | null {
     const { cell, tries, from, trees: [few, many], apart, uneven, radius, height } = config.stands;
     return this.once(5, ix, iz, (random) => {
@@ -112,7 +116,7 @@ export class Wilds {
           return { x: x + sin(angle) * out, z: z + cos(angle) * out };
         });
         if (feet.some((foot) => fromPath(foot.x, foot.z) < 2.6)) continue;
-        const high = feet.map((foot) => groundHeight(foot.x, foot.z));
+        const high = feet.map((foot) => riverGround(foot.x, foot.z));
         const step = Math.max(...high.map((y, k) => Math.abs(y - (high[(k + 1) % count] as number))));
         if (step >= least) continue;
         least = step;
@@ -134,10 +138,10 @@ export class Wilds {
         // From where a vine hangs down to the ground under it.
         const drop = (to: { x: number; z: number }, up: number, along: number): number => {
           const far = Math.hypot(to.x - foot.x, to.z - foot.z);
-          return groundHeight(foot.x, foot.z) + up - groundHeight(foot.x + ((to.x - foot.x) / far) * along, foot.z + ((to.z - foot.z) / far) * along);
+          return riverGround(foot.x, foot.z) + up - riverGround(foot.x + ((to.x - foot.x) / far) * along, foot.z + ((to.z - foot.z) / far) * along);
         };
         return {
-          ...tree, limbs: createGreatTree(tree, groundHeight),
+          ...tree, limbs: createGreatTree(tree, riverGround),
           vines: [
             ...(k % 2 === 0 ? [{ limb: `${name} branch 3`, at: 0.88, length: drop({ x, z }, top, 5.8) - 4.4 }] : []),
             // One hangs low enough to be jumped for from the ground.
@@ -167,8 +171,8 @@ export class Wilds {
   /** Whether a place is beyond the first wood, and clear of what already stands at its edge. */
   private beyond(x: number, z: number, from: number, room: number): boolean {
     const far = Math.hypot(x, z);
-    if (far < from) return false;
-    return far > 90 || (!nearRiver(x, z, 3) && !nearCrag(x, z, 1) && this.home.giants.every((giant) => Math.hypot(x - giant.x, z - giant.z) > giant.radius * 2 + room));
+    if (far < from || nearLake(x, z, room + 0.6)) return false;
+    return far > 90 || (!nearWater(x, z, 3) && !nearCrag(x, z, 1) && this.home.giants.every((giant) => Math.hypot(x - giant.x, z - giant.z) > giant.radius * 2 + room));
   }
 
   private maybeGiant(ix: number, iz: number): Maybe<Giant> {
@@ -223,7 +227,7 @@ export class Wilds {
   }
 
   private roomForSlender(x: number, z: number): boolean {
-    return fromPath(x, z) >= 1.4 && openness(x, z) <= 0.4 && this.clearOfGiants(x, z, 0.8) && this.clearOfStands(x, z, 3.5);
+    return !nearLake(x, z, 1.4) && fromPath(x, z) >= 1.4 && openness(x, z) <= 0.4 && this.clearOfGiants(x, z, 0.8) && this.clearOfStands(x, z, 3.5);
   }
 
   private larch(ix: number, iz: number): Maybe<Tree> {

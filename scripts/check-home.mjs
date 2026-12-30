@@ -67,13 +67,20 @@ try {
       else console.log(`      ${c.state} at ${c.position.x.toFixed(1)}, ${c.position.y.toFixed(1)}, ${c.position.z.toFixed(1)}, put at ${place.x.toFixed(1)}, ${place.y.toFixed(1)}, ${place.z.toFixed(1)}`);
       moved = Math.max(moved, slid);
     };
-    for (const [x, z] of [[0, 0], [-30, -8], [150, 90], [-190, -20], [60, 190], [-12, -200], [330, 300]]) {
+    for (const [x, z] of [[0, 0], [-30, -8], [150, 90], [-190, -60], [60, 190], [-12, -200], [330, 300]]) {
       stream.finish(x, z);
       for (let i = 0; i < 12; i++) stand(x + Math.sin(i * 2.4) * i * 1.4, groundHeight(x + Math.sin(i * 2.4) * i * 1.4, z + Math.cos(i * 2.4) * i * 1.4), z + Math.cos(i * 2.4) * i * 1.4);
       // In the middle of whatever is solid there.
       const things = wilds.within(x - 20, z - 20, x + 20, z + 20);
       for (const thing of [...things.giants.slice(0, 2), ...things.trees.slice(0, 2), ...things.rocks.slice(0, 5)]) stand(thing.x, groundHeight(thing.x, thing.z), thing.z);
     }
+    // Where a lake has come since it was saved.
+    stream.finish(-190, 0);
+    const beached = findRoom(physics, { x: -188, y: 0, z: 4, yaw: 1 });
+    c.moveTo(beached.x, beached.y + 0.02, beached.z, beached.yaw);
+    for (let i = 0; i < 90; i++) c.step(still, DT);
+    const ashore = Math.hypot(beached.x + 188, beached.z - 4);
+    check('put down on the shore, not in a lake', c.free && ashore > 15 && ashore < 42, `${ashore.toFixed(0)} m away, ${c.state}`);
     check('there is always room to stand', stood === tried && furthest < 6, `${stood} of ${tried}, at most ${furthest.toFixed(1)} m aside, slid ${moved.toFixed(2)} m`);
   }
 

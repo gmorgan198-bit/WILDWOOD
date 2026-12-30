@@ -78,9 +78,6 @@ export class Game {
     this.look = new CreatureLook(rig.model);
     const index = new LimbIndex([...limbs, ...stems.trees, ...stems.giants]);
     this.solid = solidLayer(wilds, physics, index, stems, vines);
-    this.stream = new Stream([this.solid, ...this.forest.wild.layers]);
-    this.setQuality(preferences.quality);
-    this.setTime(preferences.timeOfDay);
     this.vines = new VineMesh(vines);
     this.scene.add(this.vines.mesh);
     this.movement = new CharacterMovement(physics, new Vector3(0, groundHeight(0, 0) + 0.1, 0), index, vines, this.river);
@@ -89,7 +86,10 @@ export class Game {
     this.scene.add(this.animator.node);
     this.wildlife = new Wildlife(physics, limbs, stems);
     this.herds = new Herds(this.scene, this.wildlife);
-    this.water = new WaterEffects(this.scene, layout, this.river, this.forest.ground, this.animator.node, this.forest.stone, this.daylight);
+    this.water = new WaterEffects(this.scene, layout, wilds, this.river, this.forest.ground, this.animator.node, this.forest.stone, this.daylight, (material) => this.forest.teachPlain(material));
+    this.stream = new Stream([this.solid, ...this.forest.wild.layers, this.water.lakes.layer]);
+    this.setQuality(preferences.quality);
+    this.setTime(preferences.timeOfDay);
     this.forest.shadeAll(this.animator.node, 'creature');
     this.forest.shadeAll(this.scene);
     this.camera = new FollowCamera(physics, preferences);

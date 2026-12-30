@@ -24,6 +24,7 @@ try {
   const { createStems } = await load('/src/world/stem.ts');
   const { River } = await load('/src/world/river.ts');
   const { Wilds, fromPath } = await load('/src/world/wild.ts');
+  const { lakeAt } = await load('/src/world/lake.ts');
   const { solidLayer } = await load('/src/world/solid.ts');
   const { Stream } = await load('/src/world/stream.ts');
   const { worldConfig } = await load('/src/data/world.ts');
@@ -46,7 +47,7 @@ try {
   { // The same whichever way it is come upon, and nothing standing in anything else.
     const whole = wilds.within(80, 80, 240, 240);
     const other = new Wilds(layout);
-    const parts = { giants: [], trees: [], rocks: [], logs: [], climbers: [] };
+    const parts = { giants: [], trees: [], rocks: [], logs: [], climbers: [], sunken: [] };
     for (let iz = 5; iz >= 2; iz--) for (let ix = 2; ix < 6; ix++) for (const [name, list] of Object.entries(other.within(ix * 40, iz * 40, ix * 40 + 40, iz * 40 + 40))) parts[name].push(...list);
     const sorted = (things) => JSON.stringify(Object.entries(things).sort().map(([, list]) => list.map((thing) => JSON.stringify(thing)).sort()));
     check('the same land however it is reached', sorted(whole) === sorted(parts), `${whole.giants.length} great trees, ${whole.trees.length} slender, ${whole.rocks.length} rocks and ${whole.logs.length} fallen in 160 m square`);
@@ -66,7 +67,7 @@ try {
     const [home, beside, next] = [points(createGroundGeometry()), points(createPieceGeometry(2, 0)), points(createPieceGeometry(3, 0))];
     let shared = 0;
     for (const [one, two] of [[home, beside], [beside, next]]) for (const [key, y] of two) if (one.has(key)) { shared++; gap = Math.max(gap, Math.abs(one.get(key) - y)); }
-    for (let x = -EDGE; x < EDGE; x += 3.1) for (let z = -EDGE; z < EDGE; z += 3.3) if (Math.max(Math.abs(x), Math.abs(z)) > 80) steep = Math.max(steep, Math.hypot(groundHeight(x + 0.5, z) - groundHeight(x - 0.5, z), groundHeight(x, z + 0.5) - groundHeight(x, z - 0.5)));
+    for (let x = -EDGE; x < EDGE; x += 3.1) for (let z = -EDGE; z < EDGE; z += 3.3) if (Math.max(Math.abs(x), Math.abs(z)) > 80 && !lakeAt(x, z, 1)) steep = Math.max(steep, Math.hypot(groundHeight(x + 0.5, z) - groundHeight(x - 0.5, z), groundHeight(x, z + 0.5) - groundHeight(x, z - 0.5)));
     check('the ground meets at every join', shared === 62 && gap === 0, `${shared} shared points, at most ${gap} m apart`);
     check('hills can be walked up', Math.atan(steep) < movementConfig.slope.maxAngle, `steepest ${((Math.atan(steep) * 180) / Math.PI).toFixed(0)} degrees`);
   }

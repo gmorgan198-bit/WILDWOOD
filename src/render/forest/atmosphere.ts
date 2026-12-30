@@ -36,7 +36,9 @@ export function installAtmosphere(): void {
           float air = 1.0;
         #endif
         float glow = (pow(toward, 5.0) * 0.4 + pow(toward, 28.0) * 0.6) * air;
-        return fogColor * mix(1.0, 0.72 + 0.4 * toward * uLit, air) + uHazeGlow * glow;
+        // Water is lighter towards the surface and darker below.
+        float up = 1.0 + (1.0 - air) * (along.y > 0.0 ? along.y * 0.9 : along.y * 0.45);
+        return fogColor * up * mix(1.0, 0.72 + 0.4 * toward * uLit, air) + uHazeGlow * glow;
       }
     #endif`;
   ShaderChunk.fog_fragment = /* glsl */ `

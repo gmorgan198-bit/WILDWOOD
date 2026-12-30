@@ -5,7 +5,7 @@ import { GREAT_TREES } from './canopy';
 import { CLEARINGS } from './glade';
 import { GIANT_HEIGHT } from './giant';
 import { GROVE } from './grove';
-import { nearRiver } from './river';
+import { nearWater } from './river';
 
 /** A great tree: girth and height as multiples of the shape in giant.ts. */
 export interface Giant { x: number; y: number; z: number; radius: number; tall: number; yaw: number; tint: number }
@@ -58,7 +58,7 @@ export function plantGiants(random: () => number, groundHeight: (x: number, z: n
   const free = ({ x, z }: Spot, radius: number): boolean => {
     // The flare is about twice as wide as the trunk.
     const room = radius * 1.9 + margin;
-    return Math.hypot(x, z) > start + room && !inCourse(x, z, room) && !nearRiver(x, z, 1.4 + room)
+    return Math.hypot(x, z) > start + room && !inCourse(x, z, room) && !nearWater(x, z, 1.4 + room)
       && fromTrail(x, z) > config.trailWidth + room
       && [GROVE, ...CLEARINGS].every((c) => Math.hypot(x - c.x, z - c.z) > c.radius + room)
       && GREAT_TREES.every((tree) => Math.hypot(x - tree.x, z - tree.z) > tree.radius + room + 2.6)

@@ -1,5 +1,6 @@
 import { MathUtils, Quaternion, Vector3 } from 'three';
 import { LOWER, RIVER } from '../data/river';
+import { lakeAt } from '../world/lake';
 import { type Coat, wildlifeConfig } from '../data/wildlife';
 import { type Animal, between, type Dweller, ease, face, pick, type Watcher } from './animal';
 import type { Places } from './places';
@@ -125,7 +126,8 @@ export class Dragonfly implements Dweller {
   private readonly from = new Vector3();
   private readonly to = new Vector3();
   private readonly hang = new Vector3();
-  private reach: (typeof RIVER)[number] = RIVER[0] as (typeof RIVER)[number];
+  /** The stretch of water it keeps to. */
+  private reach = { x: 0, z: 0, half: 1, level: LOWER };
   private along = 1;
   private seconds = 1;
   private hover: number;
@@ -140,8 +142,11 @@ export class Dragonfly implements Dweller {
 
   settle(x: number, z: number): boolean {
     const reach = RIVER.find((part) => Math.hypot(part.x - x, part.z - z) < part.half);
-    if (!reach) return false;
-    this.reach = reach;
+    // Along the shore of a lake, not out in the middle.
+    const lake = reach ? null : lakeAt(x, z, 0);
+    if (reach) this.reach = { ...reach, level: LOWER };
+    else if (lake && lake.beyond > -7 && lake.beyond < -1.5) this.reach = { x, z, half: Math.min(-lake.beyond, 4), level: lake.lake.level };
+    else return false;
     this.spot(this.hang);
     // Not inside a rock: nothing in the way down to it from above.
     if (!this.places.clear(way.copy(this.hang).setY(this.hang.y + 2), this.hang, 0.12)) return false;
@@ -183,9 +188,9 @@ export class Dragonfly implements Dweller {
   }
 
   private spot(to: Vector3): void {
-    const { x, z, half } = this.reach;
+    const { x, z, half, level } = this.reach;
     const [far, angle] = [Math.sqrt(this.random()) * half * 0.95, this.random() * Math.PI * 2];
-    to.set(x + Math.sin(angle) * far, LOWER + between(this.random, wildlifeConfig.dragonflies.height), z + Math.cos(angle) * far);
+    to.set(x + Math.sin(angle) * far, level + between(this.random, wildlifeConfig.dragonflies.height), z + Math.cos(angle) * far);
   }
 }
 

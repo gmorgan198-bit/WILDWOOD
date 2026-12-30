@@ -8,6 +8,7 @@ import { swimmingConfig } from '../data/swimming';
 import { swingingConfig } from '../data/swinging';
 import type { PhysicsWorld } from '../physics/physicsWorld';
 import { LimbIndex } from '../world/limbIndex';
+import { groundHeight } from '../world/layout';
 import type { River } from '../world/river';
 import type { Vine } from '../world/vine';
 import { BodyCollider } from './bodyCollider';
@@ -365,7 +366,7 @@ export class CharacterMovement {
     if (!this.river) return false;
     const { position, velocity, landingIn } = this;
     const [x, z] = [position.x + velocity.x * landingIn, position.z + velocity.z * landingIn];
-    const floor = this.physics.floorBelow(x, position.y, z, 12);
+    const floor = this.physics.floorBelow(x, position.y, z, 30);
     const water = floor === null ? null : this.swimmer.read(x, floor + 0.1, z);
     return water !== null && floor !== null && water.surface - floor > swimmingConfig.enter * 2 && position.y - water.surface < within;
   }
@@ -897,7 +898,8 @@ export class CharacterMovement {
       position.x *= config.worldRadius / distance;
       position.z *= config.worldRadius / distance;
     }
-    if (position.y < -20) {
+    // Below everything, not only deep in a lake.
+    if (position.y < -20 && position.y < groundHeight(position.x, position.z) - 5) {
       position.copy(this.spawn);
       this.velocity.set(0, 0, 0);
     }

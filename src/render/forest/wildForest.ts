@@ -5,7 +5,7 @@ import { patches } from '../../world/forest';
 import { createLimbGeometry, createPieceGeometry } from '../../world/geometry';
 import { GROUND_SIZE, seededRandom } from '../../world/layout';
 import { Limb, limbPoint } from '../../world/limb';
-import { nearRiver } from '../../world/river';
+import { nearWater } from '../../world/river';
 import type { Layer } from '../../world/stream';
 import { type Climber, growth, type Things, type Wilds, woodsAt } from '../../world/wild';
 import type { GroundMaps } from './groundMaps';
@@ -161,7 +161,7 @@ export class WildForest {
       const drift = MathUtils.smoothstep(patches(x + salt, z - salt * 0.7), -0.7, 0.5);
       const { larch, stones, hollow } = woodsAt(x, z);
       const more = 1 + larch * (among[0] - 1) + stones * (among[1] - 1) + hollow * (among[2] - 1);
-      if (here < least || random() > Math.max(here, least * 3) * lerp(0.3, 1, drift) * thickest * more || nearRiver(x, z, 0.5)) continue;
+      if (here < least || random() > Math.max(here, least * 3) * lerp(0.3, 1, drift) * thickest * more || nearWater(x, z, 0.5)) continue;
       if (close.some((spot) => Math.hypot(x - spot.x, z - spot.z) < spot.r)) continue;
       found.push(plant(random, x, z, here, size, light));
     }

@@ -1,5 +1,6 @@
 import { BufferGeometry, Float32BufferAttribute, IcosahedronGeometry, Vector3 } from 'three';
 import type { Limb } from './limb';
+import { lakeLevel } from './lake';
 import { worldConfig } from '../data/world';
 import { GROUND_SEGMENTS, GROUND_SIZE, groundHeight, rollingHeight } from './layout';
 import { shapeGround, waterLevel } from './river';
@@ -105,7 +106,7 @@ export function createPieceGeometry(ix: number, iz: number): BufferGeometry {
     for (let i = 0; i < row; i++) {
       positions.push(at(ix * across + i), height(i, k), at(iz * across + k));
       normals.push(...normal.set(height(i - 1, k) - height(i + 1, k), cell * 2, height(i, k - 1) - height(i, k + 1)).normalize().toArray());
-      levels.push(height(i, k) - 0.6);
+      levels.push(lakeLevel(at(ix * across + i), at(iz * across + k), height(i, k)));
       if (i === across || k === across) continue;
       const a = k * row + i;
       index.push(a, a + row, a + 1, a + row, a + row + 1, a + 1);
@@ -117,6 +118,20 @@ export function createPieceGeometry(ix: number, iz: number): BufferGeometry {
   geometry.setAttribute('level', new Float32BufferAttribute(levels, 1));
   geometry.setIndex(index);
   return geometry;
+}
+
+/** The ground beyond the first wood exactly as it is drawn, in flat triangles. */
+export function drawnHeight(x: number, z: number): number {
+  const cell = GROUND_SIZE / GROUND_SEGMENTS;
+  const [ix, iz] = [Math.floor(x / cell), Math.floor(z / cell)];
+  const [u, v] = [x / cell - ix, z / cell - iz];
+  const [side, front] = [groundHeight((ix + 1) * cell, iz * cell), groundHeight(ix * cell, (iz + 1) * cell)];
+  if (u + v <= 1) {
+    const corner = groundHeight(ix * cell, iz * cell);
+    return corner + u * (side - corner) + v * (front - corner);
+  }
+  const corner = groundHeight((ix + 1) * cell, (iz + 1) * cell);
+  return corner + (1 - u) * (front - corner) + (1 - v) * (side - corner);
 }
 
 export function createRockGeometry(): IcosahedronGeometry {
