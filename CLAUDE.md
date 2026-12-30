@@ -47,3 +47,26 @@ WORKING RULES
 - Never say something works on Android unless I've confirmed it. State what
   you checked and what I need to test.
 - Keep DEVLOG.md short and current: done, decisions, known issues, next.
+
+CHATS AND MODELS
+A new chat for each stage part or unrelated job keeps usage down: a long chat
+is read again every turn, and switching model in one reads it all afresh.
+- Before starting a job, say in one line if the other model would suit it
+  better, and wait for my choice if it would.
+  Opus: new systems, movement and physics, shaders, hard bugs, big changes.
+  Sonnet: tuning numbers, small fixes, text, menus, merging, devlog.
+- At the end of each part, bring DEVLOG.md up to date, then say which model
+  suits the next job and give me a short message to paste into a new chat.
+- In a new chat read only Status, Known issues and Next in DEVLOG.md, and
+  search the rest when needed. Open only the files the job needs.
+
+WHERE THINGS ARE
+- src/data: every number and layout. Look here first when tuning.
+- src/character: movement, climbing, gliding, swimming, animation.
+- src/world: shape of the land, water and trees. stream.ts loads it.
+- src/render: all drawing. src/input, src/ui: controls and menus.
+- src/game.ts joins it all up.
+- scripts/check-*.mjs: tests, one per system. Run those the job touches, and
+  all of them before a merge. They can run side by side, but check-world and
+  check-ahead measure speed, so run those alone.
+- A push to main runs the tests and updates the live site.

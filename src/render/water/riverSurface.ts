@@ -3,6 +3,7 @@ import {
   UniformsLib, UniformsUtils, Vector4,
 } from 'three';
 import { FALL, LOWER, RIVER_ROCKS, STREAM, UPPER, WAVES } from '../../data/river';
+import type { LakeData } from '../../data/lakes';
 import { waterLook as look } from '../../data/water';
 import { groundHeight } from '../../world/layout';
 import { River } from '../../world/river';
@@ -90,6 +91,8 @@ export interface Reflections { readonly pool: CubeTexture; readonly bend: CubeTe
 
 export interface RiverSurface {
   readonly mesh: Mesh;
+  /** The same water for a lake, which mirrors the trees round its own shore and the open sky. */
+  forLake(lake: LakeData): ShaderMaterial;
   readonly ripples: readonly Vector4[];
   /** Pictures by the pool and by the bend, at the times of day before and after now. @param part of the way between. */
   setReflections(before: Reflections, after: Reflections, part: number): void;
@@ -99,8 +102,9 @@ export interface RiverSurface {
 export function createRiverSurface(shared: WaterUniforms): RiverSurface {
   const ripples = Array.from({ length: look.ripples.count }, () => new Vector4(0, 0, -99, 0));
   const own = UniformsUtils.merge([UniformsLib.fog, { uPool: { value: null }, uBend: { value: null }, uNextPool: { value: null }, uNextBend: { value: null }, uPart: { value: 0 } }]);
-  const material = new ShaderMaterial({
-    uniforms: { ...own, ...shared, uRipples: { value: ripples } },
+  const make = (lake?: LakeData): ShaderMaterial => new ShaderMaterial({
+    uniforms: { ...own, ...UniformsUtils.merge([UniformsLib.fog]), ...shared, uRipples: { value: ripples }, ...(lake && { uLake: { value: new Vector4(lake.x, lake.z, lake.radius + 5, 0) } }) },
+    defines: lake ? { LAKE: '' } : {},
     transparent: true, depthWrite: false, side: DoubleSide, fog: true,
     vertexShader: /* glsl */ `
       #include <fog_pars_vertex>
@@ -127,6 +131,10 @@ export function createRiverSurface(shared: WaterUniforms): RiverSurface {
       uniform samplerCube uPool, uBend, uNextPool, uNextBend;
       uniform float uTime, uCameraUnder, uPart;
       uniform vec3 uGlint, uPale;
+      #ifdef LAKE
+        uniform vec4 uLake;
+        uniform vec3 uZenith;
+      #endif
       uniform vec4 uRipples[${look.ripples.count}];
       varying vec3 vAt;
       varying vec2 vFlow, vSlope;
@@ -176,6 +184,22 @@ export function createRiverSurface(shared: WaterUniforms): RiverSurface {
           vec3 seen = mix(textureCube(uBend, bounce, 1.2).rgb, textureCube(uPool, bounce, 1.2).rgb, up);
           vec3 next = mix(textureCube(uNextBend, bounce, 1.2).rgb, textureCube(uNextPool, bounce, 1.2).rgb, up);
           seen = mix(seen, next, uPart);
+          #ifdef LAKE
+            // Where this line of sight, turned back by the water, meets the ring of trees round the shore.
+            vec2 from = vAt.xz - uLake.xy;
+            float a2 = max(dot(bounce.xz, bounce.xz), 0.0001), b2 = dot(from, bounce.xz);
+            float off2 = (-b2 + sqrt(max(b2 * b2 - a2 * (dot(from, from) - uLake.z * uLake.z), 0.0))) / a2;
+            vec2 shoreAt = from + bounce.xz * off2;
+            float high = bounce.y * off2;
+            float turned = atan(shoreAt.y, shoreAt.x) / 6.28318;
+            float tops = 15.0 + 22.0 * (texture2D(uWaterMap, vec2(turned * 2.0, 0.37)).b - 0.4) + 7.0 * (texture2D(uWaterMap, vec2(turned * 9.0, 0.71)).b - 0.5);
+            float gaps = texture2D(uWaterMap, vec2(turned * 6.0, high * 0.03)).b;
+            float trees = (1.0 - smoothstep(tops - 3.0, tops + 3.0, high)) * mix(0.72, 1.0, smoothstep(0.35, 0.55, gaps));
+            vec3 open = mix(fogColor, uZenith, smoothstep(0.0, 0.6, bounce.y) * 0.8);
+            // Further trees are lost in the haze, as they are above the water.
+            float misty = 1.0 - exp(-fogDensity * fogDensity * (off2 * off2 * a2) * 0.6);
+            seen = mix(open, mix(seen * 0.8, open, misty * 0.7), trees);
+          #endif
           float facing = max(dot(toEye, normal), 0.0);
           float mirror = 0.02 + 0.98 * pow(1.0 - facing, 5.0);
           float glint = pow(max(dot(normal, normalize(toEye + uSun)), 0.0), 900.0);
@@ -203,20 +227,33 @@ export function createRiverSurface(shared: WaterUniforms): RiverSurface {
         float edge = smoothstep(0.0, 0.05, vDepth);
         #ifdef USE_FOG
           float haze = (1.0 - exp(-fogDensity * fogDensity * vFogDepth * vFogDepth));
-          color = mix(color, hazeTint() * alpha, haze);
+          // Under water it is done last, as it is for everything else, so that the two match.
+          float below = step(cameraPosition.y, vAt.y);
+          color = mix(color, hazeTint() * alpha, haze * (1.0 - below));
+          alpha = mix(alpha, 1.0, haze * below);
         #endif
         // Blending wants the colour on its own, not already thinned.
         gl_FragColor = vec4(color / max(alpha, 0.001), alpha * edge);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
+        #ifdef USE_FOG
+          gl_FragColor.rgb = mix(gl_FragColor.rgb, hazeTint(), haze * below);
+        #endif
       }`,
   });
+  const material = make();
+  const all = [material];
   return {
     mesh: Object.assign(new Mesh(createSurfaceGeometry(new River()), material), { renderOrder: 1 }),
     ripples,
+    forLake(lake) {
+      const made = make(lake);
+      all.push(made);
+      return made;
+    },
     setReflections(before, after, part) {
       const values = { uPool: before.pool, uBend: before.bend, uNextPool: after.pool, uNextBend: after.bend, uPart: part };
-      for (const [name, value] of Object.entries(values)) (material.uniforms[name] as { value: unknown }).value = value;
+      for (const one of all) for (const [name, value] of Object.entries(values)) (one.uniforms[name] as { value: unknown }).value = value;
     },
   };
 }

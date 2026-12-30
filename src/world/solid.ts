@@ -33,7 +33,7 @@ export function solidLayer(wilds: Wilds, physics: PhysicsWorld, index: LimbIndex
         climbers.push(limbs.map((limb) => new Limb(limb)));
         yield;
       }
-      const undo = yield* physics.addPiece(home ? null : createPieceGeometry(ix, iz), things, own, climbers.flat());
+      const undo = yield* physics.addPiece(home ? null : createPieceGeometry(ix, iz), { ...things, rocks: [...things.rocks, ...things.sunken] }, own, climbers.flat());
       yield;
       const all = [...own.trees, ...own.giants];
       for (const stem of all) {

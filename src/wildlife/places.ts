@@ -3,7 +3,7 @@ import type { PhysicsWorld } from '../physics/physicsWorld';
 import { groundHeight, nearCrag } from '../world/layout';
 import type { Limb } from '../world/limb';
 import { limbPoint } from '../world/limb';
-import { nearRiver } from '../world/river';
+import { nearWater } from '../world/river';
 import type { Stem } from '../world/stem';
 
 const ahead = new Vector3();
@@ -14,7 +14,7 @@ export class Places {
 
   /** The top of the ground, or of a rock or log lying on it. Null in the water. */
   floor(x: number, z: number, out: Vector3): Vector3 | null {
-    if (nearRiver(x, z, 0.4) || nearCrag(x, z)) return null;
+    if (nearWater(x, z, 0.4) || nearCrag(x, z)) return null;
     const y = this.physics.floorBelow(x, groundHeight(x, z) + 5, z, 8);
     return y === null ? null : out.set(x, y, z);
   }

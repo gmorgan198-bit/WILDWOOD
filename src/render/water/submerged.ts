@@ -75,7 +75,8 @@ export function submerge(material: MeshStandardMaterial, shared: WaterUniforms, 
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.2, 0.19, 0.16) * (0.65 + strata * 0.5), smoothstep(0.78, 0.55, vFlat));
         float damp = smoothstep(-0.24, -0.03, waterDeep + (shoreNoise - 0.5) * 0.12);
         diffuseColor.rgb *= 1.0 - 0.42 * damp;
-        roughnessFactor = mix(roughnessFactor, 0.5, damp);` : ''}
+        // It shines where it is wet, but not under water.
+        roughnessFactor = mix(roughnessFactor, mix(0.5, 1.0, smoothstep(0.04, 0.35, waterDeep)), damp);` : ''}
         ${wet ? `
         float soaked = uWet * (1.0 - smoothstep(uWetHeight - 0.03, uWetHeight + 0.03, vRest));
         diffuseColor.rgb *= 1.0 - ${real(look.wet.darken)} * soaked;
@@ -89,8 +90,10 @@ export function submerge(material: MeshStandardMaterial, shared: WaterUniforms, 
           outgoingLight += reflectedLight.directDiffuse * dance * bright * ${real(look.caustics.strength * 4)};
           vec3 toEye = normalize(cameraPosition - vWaterAt);
           // Light comes down, then back up to the eye if that is above the water.
-          float path = waterDeep * (1.0 + (1.0 - uCameraUnder) / max(toEye.y, 0.3));
+          float lightLost = min(waterDeep, ${real(look.deep[0])}) + max(waterDeep - ${real(look.deep[0])}, 0.0) * ${real(look.deep[1])};
+          float path = lightLost * (1.0 + (1.0 - uCameraUnder) / max(toEye.y, 0.3));
           outgoingLight *= exp(-${vec3(look.absorb)} * path);
+          outgoingLight += diffuseColor.rgb * uPale * ${vec3(look.glow)} * uCameraUnder * smoothstep(1.5, 6.0, waterDeep);
           outgoingLight = mix(outgoingLight, ${vec3(look.scatter)} * uPale, (1.0 - exp(-${real(look.murk)} * path)) * (1.0 - uCameraUnder));
         }
         #include <opaque_fragment>`);

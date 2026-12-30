@@ -23,7 +23,9 @@ Stage 9A, the wood goes on, is live (29 Dec 13:22) and runs smoothly on the phon
 Ultra still got a little hot after a few minutes with 9A, with no dropped frames. A lighter setting cooled it.
 Stage 9B, places worth finding, 9C, finding the way, and a cooler Ultra are live (29 Dec 17:21). A top speed of 16 m/s, asked for
 with them, followed the same day. The top speed works on the phone and feels very good, but he sometimes outran the land being
-made in front of him. A fix for that is made and waits for a phone test. 9B, 9C and the cooler Ultra are not confirmed yet.
+made in front of him. The fix (30 Dec 04:42) is confirmed on the phone: nothing pops up and it runs smoothly. Ultra still gets a little
+warm, without figures. High is there for when that matters. 9B and 9C are approved on the phone. Stage 9 is done.
+Stage 10A, lakes, is merged (30 Dec) and waits for a phone test.
 
 ## Done
 - M1 foundation: Vite, strict TypeScript, three.js, GitHub Pages deploy.
@@ -92,12 +94,19 @@ made in front of him. A fix for that is made and waits for a phone test. 9B, 9C 
   wet and dries. Streaked eyes whose pupils open at night, a leathery nose with nostrils, 28 curved whiskers and brow hairs.
 - Stage 9A: the world is 1 km across, with the first wood in its middle. Beyond it are hills, animal paths, clearings, about
   13,600 trees that can all be climbed, boulders, fallen trunks, plants, and the animals. It loads round the creature.
+- Stage 10A: six lakes, 9 to 17 m deep and about 60 m across, one in most directions from about 125 m out. Boulders, reeds, lily pads,
+  waterweed, one island. They mirror the trees on their own shore. Under water: clearer, sunbeams, darker with depth.
 
 ## Decisions
 - Land beyond the first wood is worked out from each place alone (`src/world/wild.ts`, numbers in `src/data/world.ts`), so it
   is the same in any order. Nothing is stored. The first wood's own layout, plants and ground did not change.
 - `src/world/stream.ts` makes the world in 40 m squares, for at most about 2 ms a frame, and puts them away behind the creature.
   Solid things are made within 46 m, and at once if they are ever missing within 9 m, so there is always ground.
+- Lakes are data in `src/data/lakes.ts`, shaped in `src/world/lake.ts` and drawn by `src/render/water/lakes.ts`, square by square like
+  the land. Swimming did not change. `River.read` answers for both. `check-lakes.mjs` swims, dives and climbs out of each.
+- A lake's sites are clear of the first wood and the rings of great trees, which still choose their places by the land before lakes.
+- The underside of all water is now hazed as everything else is. On High there used to be a bright band above the shore.
+- The rescue for falling out of the world counted anything below 20 m. It now also looks at how deep the ground is.
 - Land is planned from 1.2 s ahead of him, ground before plants, with up to 4 ms a frame at top speed instead of 2 (`rush` in
   `src/data/world.ts`). At 16 m/s the first missing ground was 12 m ahead at worst, and is now over 75. `check-ahead.mjs` checks it.
 - What is new joins the draws of the first wood (`Scatter.add`), so draw calls hardly change. The maps of trunk shadows, floor
@@ -229,7 +238,7 @@ made in front of him. A fix for that is made and waits for a phone test. 9B, 9C 
 ## Known issues
 - 9B is not tested on the phone. Its vines and the leaves on its branches appear at 46 and 70 m. Loading while running flat out added about 2 ms of processor time a frame on a computer. Near
   the edge of the first wood Ultra draws up to 15% more triangles than before, as there was nothing beyond it.
-- The new land has no water yet. The edge of the world is an unseen wall at 500 m.
+- 10A is not tested on the phone. There are no fish, and there is still no breath limit. The edge of the world is an unseen wall at 500 m.
 - The low sun now throws shadows of the new trees into the edge of the first wood.
 - The mouth does not open and there are no expressions but blinking. Those need a resculpted model.
 - 6A was reported smooth on the phone on High, without figures. Heat after 10 minutes is not recorded.
@@ -255,11 +264,11 @@ working, and the recorded-movement check runs throughout.
 2. Stage 8, the creature's look: live.
 3. Stage 9, a large world. 9A, the land, 9B, kinds of wood and branching trees with vines, and 9C,
    remembering the place and the way home, are live.
-4. Stage 10, big water: lakes, wide and deep rivers, tall waterfalls, perhaps a breath limit. Asked for 29 Dec: large, deep water, and
-   underwater caves to explore.
+4. Stage 10, big water. Asked for 29 Dec: large, deep water, and underwater caves to explore. 10A, lakes: merged. 10B: wide, deep
+   rivers. 10C: tall waterfalls. 10D: underwater caves, and whether there is a breath limit.
 5. Stage 11, hunting: stalk, chase and pounce on prey. Suggested: no gore. Open: hunger or another reward.
 6. Stage 12, being hunted: predators on the ground, in the trees and in the water, that follow sight, sound and scent.
    Suggested: a caught creature is hurt and can struggle free, losing little if it fails.
 
 Still open from before: heat on Ultra after 10 minutes with the day moving, a second look at the Stage 4 changes, and
-the phone test of 9B, 9C, the cooler Ultra, and of land being ready in time at top speed.
+the phone test of 10A.

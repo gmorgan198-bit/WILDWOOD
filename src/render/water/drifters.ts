@@ -1,6 +1,7 @@
 import {
   BufferGeometry, Color, DoubleSide, Float32BufferAttribute, InstancedMesh, MathUtils, MeshStandardMaterial, Object3D, Vector3,
 } from 'three';
+import { lakeAt } from '../../world/lake';
 import { LOWER, RIVER } from '../../data/river';
 import { waterLook } from '../../data/water';
 import type { CharacterView } from '../../character/character';
@@ -33,6 +34,8 @@ export class Drifters {
   readonly motes = new InstancedMesh(leafGeometry(), new MeshStandardMaterial({ color: 0x8f9470, roughness: 1, side: DoubleSide }), waterLook.motes);
   private readonly floating: Drifter[];
   private readonly sunk: Drifter[];
+  /** By a lake, where those left behind come along. */
+  private lost = false;
   private readonly placer = new Object3D();
   private readonly away = new Vector3();
 
@@ -50,19 +53,29 @@ export class Drifters {
     this.leaves.frustumCulled = this.motes.frustumCulled = false;
   }
 
-  private relaunch(leaf: Drifter): void {
+  private relaunch(leaf: Drifter, near?: Vector3): void {
+    leaf.velocity.set(0, 0, 0);
+    leaf.left = leaf.whole = random(25, 60);
+    // By a lake they lie on the water round the creature. The river has its own places for them.
+    if (near && lakeAt(near.x, near.z)) {
+      const [turn, far] = [random(0, Math.PI * 2), random(2, 16)];
+      const [x, z] = [near.x + Math.sin(turn) * far, near.z + Math.cos(turn) * far];
+      const at = lakeAt(x, z, 0);
+      leaf.at.set(x, at?.lake.level ?? LOWER, z);
+      if (!at) leaf.left = 0;
+      return;
+    }
     const from = RIVER[Math.floor(Math.random() * RIVER.length)] as (typeof RIVER)[number];
     const [turn, far] = [random(0, Math.PI * 2), Math.sqrt(Math.random()) * from.half * 0.85];
     leaf.at.set(from.x + Math.sin(turn) * far, LOWER, from.z + Math.cos(turn) * far);
-    leaf.velocity.set(0, 0, 0);
-    leaf.left = leaf.whole = random(25, 60);
   }
 
   update(view: CharacterView, seconds: number, eye: Vector3, under: boolean): void {
+    this.lost = lakeAt(view.root.x, view.root.z) !== null;
     this.floating.forEach((leaf, i) => {
       leaf.left -= seconds;
-      const water = this.river.read(leaf.at.x, LOWER, leaf.at.z);
-      if (!water || leaf.left <= 0) this.relaunch(leaf);
+      const water = this.river.read(leaf.at.x, leaf.at.y, leaf.at.z);
+      if (!water || leaf.left <= 0 || (this.lost && leaf.at.distanceTo(view.root) > 26)) this.relaunch(leaf, view.root);
       else this.carry(leaf, water.flowX, 0, water.flowZ, view, seconds, 1.1);
       if (water) leaf.at.y = water.surface + 0.006;
       this.place(this.leaves, i, leaf, 0);

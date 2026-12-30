@@ -2,9 +2,10 @@ import {
   ClampToEdgeWrapping, DataTexture, DataUtils, HalfFloatType, LinearFilter, MathUtils, RedFormat, RGBAFormat, UnsignedByteType, type Vector2,
 } from 'three';
 import { LOWER } from '../../data/river';
+import { lakeAt } from '../../world/lake';
 import { worldConfig } from '../../data/world';
 import { GROUND_SIZE, groundHeight, type WorldLayout } from '../../world/layout';
-import { nearRiver } from '../../world/river';
+import { nearWater } from '../../world/river';
 import { growth, woodsAt, type Things, type Wilds } from '../../world/wild';
 
 const { piece: PIECE } = worldConfig;
@@ -95,7 +96,7 @@ export class GroundMaps {
     const half = GROUND_SIZE / 2;
     const [near, edge] = [layout, wilds.within(-half - SHELTER, -half - SHELTER, half + SHELTER, half + SHELTER)];
     const whole = paintFloor({
-      giants: [...near.giants, ...edge.giants], trees: [...near.trees, ...edge.trees], rocks: [...near.rocks, ...edge.rocks], logs: [...near.logs, ...edge.logs], climbers: edge.climbers,
+      giants: [...near.giants, ...edge.giants], trees: [...near.trees, ...edge.trees], rocks: [...near.rocks, ...edge.rocks], logs: [...near.logs, ...edge.logs], climbers: edge.climbers, sunken: [],
     }, -half, -half, FLOOR, near.limbs);
     this.floor.addHome(allOf(whole));
     this.heights.addHome(allOf(paintHeights(-half, -half, HEIGHTS)));
@@ -187,7 +188,7 @@ function* paintHeights(left: number, back: number, size: number): Generator<void
     for (let i = 0; i < size; i++) {
       const [x, z] = [left + (i + 0.5) * texel, back + (j + 0.5) * texel];
       const ground = groundHeight(x, z);
-      data[j * size + i] = DataUtils.toHalfFloat(nearRiver(x, z, 0) ? Math.max(ground, LOWER) : ground);
+      data[j * size + i] = DataUtils.toHalfFloat(nearWater(x, z, 0) ? Math.max(ground, lakeAt(x, z, 0)?.lake.level ?? LOWER) : ground);
     }
   }
   return data;

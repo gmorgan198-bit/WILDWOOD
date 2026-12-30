@@ -6,8 +6,9 @@ import { LOWER, RIVER_ROCKS } from '../data/river';
 import { cragConfig } from '../data/rocks';
 import { worldConfig } from '../data/world';
 import { type Giant, plantGiants } from './forest';
+import { shapeLake } from './lake';
 import type { LimbData } from './limb';
-import { nearRiver, shapeGround } from './river';
+import { nearWater, shapeGround } from './river';
 import type { VineData } from './vine';
 
 /**
@@ -66,10 +67,11 @@ export function rollingHeight(x: number, z: number): number {
   return rolling + hills * MathUtils.smoothstep(out, begin, full);
 }
 
-const riverGround = (x: number, z: number): number => shapeGround(x, z, rollingHeight(x, z));
+/** The land before the lakes were hollowed out of it. */
+export const riverGround = (x: number, z: number): number => shapeGround(x, z, rollingHeight(x, z));
 
 export function groundHeight(x: number, z: number): number {
-  return riverGround(x, z);
+  return shapeLake(x, z, riverGround(x, z));
 }
 
 /** On or right beside the crag. */
@@ -118,7 +120,7 @@ export function createLayout(river = true): WorldLayout {
   // Cleared after placing, so everything outside the clearings stays where it was.
   const outside = ({ x, z }: { x: number; z: number }): boolean =>
     [GROVE, ...CLEARINGS].every((clearing) => Math.hypot(x - clearing.x, z - clearing.z) > clearing.radius)
-    && !(river && nearRiver(x, z, 3));
+    && !(river && nearWater(x, z, 3));
   // The great climbing trees came after the river too.
   const canopy = river ? GREAT_TREES : [];
   const giants = river ? plantGiants(seededRandom(19), groundHeight) : [];

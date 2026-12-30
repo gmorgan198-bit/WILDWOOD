@@ -3,6 +3,7 @@ import {
   Object3D, type PerspectiveCamera, type Scene, Vector3, type Vector4, WebGLCubeRenderTarget, type WebGLRenderer,
 } from 'three';
 import type { CharacterView } from '../../character/character';
+import { LAKES } from '../../data/lakes';
 import { FALL, LOWER, RIVER } from '../../data/river';
 import { swimmingConfig } from '../../data/swimming';
 import { waterLook as look } from '../../data/water';
@@ -11,7 +12,10 @@ import type { LookName } from '../../data/daylight';
 import type { Daylight } from '../daylight';
 import type { WorldLayout } from '../../world/layout';
 import type { River } from '../../world/river';
+import type { Wilds } from '../../world/wild';
+import { Beams } from './beams';
 import { Drifters } from './drifters';
+import { Lakes } from './lakes';
 import { Particles } from './particles';
 import { createRiverSurface, type Reflections, type RiverSurface } from './riverSurface';
 import { dryLevel, submerge, type WaterUniforms } from './submerged';
@@ -25,6 +29,9 @@ export class WaterEffects {
   private readonly node = new Object3D();
   private readonly shared: WaterUniforms;
   private readonly surface: RiverSurface;
+  readonly lakes: Lakes;
+  /** What there is only at the river. */
+  private readonly there = new Object3D();
   private readonly particles: Particles;
   /** What the river mirrors at each time of day. */
   private readonly mirrored = new Map<LookName, Reflections>();
@@ -33,7 +40,10 @@ export class WaterEffects {
   private readonly wet = { value: 0 };
   private readonly wetHeight = { value: 0 };
   private readonly levelHere = { value: dryLevel };
-  private readonly below = new Color(look.under.fog);
+  private readonly below = { river: new Color(look.under.fog), lake: new Color(look.lake.fog) };
+  private readonly beams: Beams;
+  private inLake = false;
+  private cameraDepth = 0;
   private readonly fog: FogExp2;
   private splashesSeen = 0;
   private strokeSeen = 0;
@@ -49,8 +59,8 @@ export class WaterEffects {
   private readonly head = new Vector3();
   private readonly scratch = new Vector3();
 
-  /** @param ground patched so its river bed looks right. @param creature likewise, and gets wet. */
-  constructor(private readonly scene: Scene, layout: WorldLayout, private readonly river: River, ground: MeshStandardMaterial, creature: Object3D, stone: MeshStandardMaterial, private readonly daylight: Daylight) {
+  /** @param ground patched so its river bed looks right. @param creature likewise, and gets wet. @param teach gives a material the light of the wood. */
+  constructor(private readonly scene: Scene, layout: WorldLayout, wilds: Wilds, private readonly river: River, ground: MeshStandardMaterial, creature: Object3D, stone: MeshStandardMaterial, private readonly daylight: Daylight, teach: (material: MeshStandardMaterial) => void) {
     this.shared = { ...daylight.uniforms, uWaterMap: { value: createWaterTexture() }, uTime: { value: 0 }, uCameraUnder: { value: 0 } };
     this.particles = new Particles(daylight.uniforms.uPale);
     this.fog = scene.fog as FogExp2;
@@ -63,7 +73,11 @@ export class WaterEffects {
     });
     this.surface = createRiverSurface(this.shared);
     this.drifters = new Drifters(river);
-    this.node.add(this.surface.mesh, createWaterfall(this.shared), this.particles.points, this.drifters.leaves, this.drifters.motes);
+    this.lakes = new Lakes(wilds, this.shared, stone, this.surface, teach);
+    this.beams = new Beams(this.shared);
+    scene.add(this.beams.mesh);
+    this.there.add(this.surface.mesh, createWaterfall(this.shared));
+    this.node.add(this.there, this.lakes.node, this.particles.points, this.drifters.leaves, this.drifters.motes);
     scene.add(this.node, this.createRocks(layout, stone));
   }
 
@@ -106,18 +120,24 @@ export class WaterEffects {
     this.shared.uTime.value = this.river.time - (1 - alpha) / 60;
     const under = this.placeCamera(camera);
     this.shared.uCameraUnder.value = under ? 1 : 0;
+    this.beams.update(camera.position, under && this.inLake ? camera.position.y + this.cameraDepth : null);
     if (under) {
-      this.fog.color.copy(this.below).multiply(this.daylight.uniforms.uPale.value);
-      this.fog.density = look.under.density;
+      const { fog, density } = this.inLake ? { fog: this.below.lake, density: look.lake.density } : { fog: this.below.river, density: look.under.density };
+      this.fog.color.copy(fog).multiply(this.daylight.uniforms.uPale.value);
+      if (this.inLake) this.fog.color.multiplyScalar(Math.exp(-look.lake.dim * this.cameraDepth));
+      this.fog.density = density;
       (this.scene.background as Color).copy(this.fog.color);
     }
     const { from, to, part } = this.daylight.between;
     const [before, after] = [this.mirrored.get(from), this.mirrored.get(to)];
     if (before && after) this.surface.setReflections(before, after, part);
 
-    const nearest = Math.min(...RIVER.map(({ x, z }) => Math.hypot(x - camera.position.x, z - camera.position.z)));
-    const close = nearest < look.range;
-    this.node.visible = close || nearest < 90;
+    const eye = camera.position;
+    const river = Math.min(...RIVER.map(({ x, z }) => Math.hypot(x - eye.x, z - eye.z)));
+    const lake = Math.min(...LAKES.map(({ x, z, radius }) => Math.hypot(x - eye.x, z - eye.z) - radius));
+    const close = Math.min(river, lake) < look.range;
+    this.there.visible = river < 90;
+    this.particles.points.visible = this.drifters.leaves.visible = close;
     this.soak(view, seconds);
     if (!close && this.wet.value === 0) return under;
 
@@ -139,6 +159,8 @@ export class WaterEffects {
     const over = position.y - water.surface;
     if (over > look.cameraGap) return false;
     const under = over < 0;
+    this.inLake = water.lake;
+    this.cameraDepth = Math.max(-over, 0);
     if (over > -look.cameraGap) position.y = water.surface + (under ? -look.cameraGap : look.cameraGap);
     return under;
   }
@@ -193,7 +215,7 @@ export class WaterEffects {
     }
     const atSurface = swim.wading > 0 && swim.under < 0.5;
     // Bursting out of the water throws some up with it.
-    if (this.wasActive && !swim.active && view.verticalSpeed > 2) this.splash(body.x, LOWER, body.z, view.verticalSpeed * 0.7, forward);
+    if (this.wasActive && !swim.active && view.verticalSpeed > 2) this.splash(body.x, swim.surface, body.z, view.verticalSpeed * 0.7, forward);
     this.wasActive = swim.active;
 
     this.untilRipple -= seconds * (0.5 + view.speed);

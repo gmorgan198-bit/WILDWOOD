@@ -1,4 +1,5 @@
 import { CatmullRomCurve3, MathUtils, Vector3 } from 'three';
+import { nearLake, lakeAt } from './lake';
 import { BANK, FALL, HILL, LOWER, RIVER, STREAM, UPPER, WAVES } from '../data/river';
 
 const { smoothstep, lerp, clamp } = MathUtils;
@@ -98,7 +99,8 @@ export function shapeGround(x: number, z: number, height: number): number {
 }
 
 /** Close enough to the water that nothing else should be placed there. */
-export function nearRiver(x: number, z: number, margin: number): boolean {
+export function nearWater(x: number, z: number, margin: number): boolean {
+  if (nearLake(x, z, margin)) return true;
   const at = placeOnRiver(x, z, place);
   return at !== null && (at.beyond < margin || onHill(x, z) > 0);
 }
@@ -121,13 +123,15 @@ export interface WaterReading {
   flowZ: number;
   /** Push from falling water, metres a second squared. */
   down: number;
+  /** Whether it is a lake: still, clear and deep. */
+  lake: boolean;
 }
 
 /** Finds the water at a place. The same small waves are drawn by the surface shader. */
 export class River {
   private clock = 0;
   private readonly at = {} as RiverPlace;
-  private readonly reading: WaterReading = { surface: 0, flowX: 0, flowZ: 0, down: 0 };
+  private readonly reading: WaterReading = { surface: 0, flowX: 0, flowZ: 0, down: 0, lake: false };
 
   get time(): number {
     return this.clock;
@@ -150,6 +154,13 @@ export class River {
   read(x: number, y: number, z: number): WaterReading | null {
     const { reading } = this;
     reading.down = 0;
+    const lake = lakeAt(x, z, 0);
+    reading.lake = lake !== null;
+    if (lake) {
+      reading.surface = lake.lake.level + this.wave(x, z);
+      reading.flowX = reading.flowZ = 0;
+      return reading;
+    }
     if (y > UPPER - STREAM.depth - 0.6 && x > STREAM.lip - 0.1) {
       if (beyondStream(x, z) >= 0) return null;
       reading.surface = UPPER + this.wave(x, z) * 0.5;
