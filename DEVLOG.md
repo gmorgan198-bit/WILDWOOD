@@ -22,7 +22,8 @@ Stage 8, the creature's look, is live (28 Dec 23:40). On the phone Ultra got hot
 Stage 9A, the wood goes on, is live (29 Dec 13:22) and runs smoothly on the phone, without figures.
 Ultra still got a little hot after a few minutes with 9A, with no dropped frames. A lighter setting cooled it.
 Stage 9B, places worth finding, 9C, finding the way, and a cooler Ultra are live (29 Dec 17:21). A top speed of 16 m/s, asked for
-with them, followed the same day. None is confirmed on the phone yet.
+with them, followed the same day. The top speed works on the phone and feels very good, but he sometimes outran the land being
+made in front of him. A fix for that is made and waits for a phone test. 9B, 9C and the cooler Ultra are not confirmed yet.
 
 ## Done
 - M1 foundation: Vite, strict TypeScript, three.js, GitHub Pages deploy.
@@ -97,6 +98,8 @@ with them, followed the same day. None is confirmed on the phone yet.
   is the same in any order. Nothing is stored. The first wood's own layout, plants and ground did not change.
 - `src/world/stream.ts` makes the world in 40 m squares, for at most about 2 ms a frame, and puts them away behind the creature.
   Solid things are made within 46 m, and at once if they are ever missing within 9 m, so there is always ground.
+- Land is planned from 1.2 s ahead of him, ground before plants, with up to 4 ms a frame at top speed instead of 2 (`rush` in
+  `src/data/world.ts`). At 16 m/s the first missing ground was 12 m ahead at worst, and is now over 75. `check-ahead.mjs` checks it.
 - What is new joins the draws of the first wood (`Scatter.add`), so draw calls hardly change. The maps of trunk shadows, floor
   and height follow the creature in steps of 20 m, which are whole dots of each map, so nothing shifts when they move.
 - Stage 9B: three more kinds of wood from about 100 m out (`woodsAt` in `src/world/wild.ts`): golden larches, stony ground with
@@ -259,4 +262,4 @@ working, and the recorded-movement check runs throughout.
    Suggested: a caught creature is hurt and can struggle free, losing little if it fails.
 
 Still open from before: heat on Ultra after 10 minutes with the day moving, a second look at the Stage 4 changes, and
-the phone test of 9B, 9C, the cooler Ultra and the new top speed.
+the phone test of 9B, 9C, the cooler Ultra, and of land being ready in time at top speed.

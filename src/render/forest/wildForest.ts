@@ -31,8 +31,8 @@ export type Kinds = Record<'giantTrunks' | 'giantCrowns' | 'roots' | 'slimTrunks
 export class WildForest {
   readonly node = new Group();
   readonly layers: readonly Layer[];
-  private readonly land: Layer = { reach: reach.land, urgent: 0, build: (ix, iz) => this.buildLand(ix, iz) };
-  private readonly maps: Layer = { reach: reach.land + 12, urgent: 0, build: (ix, iz) => this.ground.build(ix, iz) };
+  private readonly land: Layer = { reach: reach.land, urgent: 40, build: (ix, iz) => this.buildLand(ix, iz) };
+  private readonly maps: Layer = { reach: reach.land + 12, urgent: 40, build: (ix, iz) => this.ground.build(ix, iz) };
   private readonly plants: Layer = { reach: 0, urgent: 6, build: (ix, iz) => this.buildPlants(ix, iz, ['ferns', 'shrubs', 'sorrel'], false) };
   private readonly rich: Layer = { reach: -1, urgent: 6, build: (ix, iz) => this.buildPlants(ix, iz, ['moreFerns'], false) };
   private readonly close: Layer = { reach: -1, urgent: 10, build: (ix, iz) => this.buildPlants(ix, iz, ['grass'], true) };
@@ -146,6 +146,8 @@ export class WildForest {
     const open = (count * (1 - HOSTED) * PART ** 2) / (Math.PI * SOWN ** 2);
     const hosted = (giants.length * count * HOSTED) / forestConfig.giants.count;
     const found: Planted[] = [];
+    // Only what can be in the way here. Plants stray at most 6 m out of it, round great trees.
+    const close = taken.filter(({ x, z, r }) => x + r > left - 6 && x - r < left + PART + 6 && z + r > back - 6 && z - r < back + PART + 6);
     for (let tries = 0; tries < (open + hosted) * 1.7; tries++) {
       if (tries % 200 === 199) yield;
       const host = random() * (open + hosted) < hosted ? giants[Math.floor(random() * giants.length)] : undefined;
@@ -160,7 +162,7 @@ export class WildForest {
       const { larch, stones, hollow } = woodsAt(x, z);
       const more = 1 + larch * (among[0] - 1) + stones * (among[1] - 1) + hollow * (among[2] - 1);
       if (here < least || random() > Math.max(here, least * 3) * lerp(0.3, 1, drift) * thickest * more || nearRiver(x, z, 0.5)) continue;
-      if (taken.some((spot) => Math.hypot(x - spot.x, z - spot.z) < spot.r)) continue;
+      if (close.some((spot) => Math.hypot(x - spot.x, z - spot.z) < spot.r)) continue;
       found.push(plant(random, x, z, here, size, light));
     }
     return found;

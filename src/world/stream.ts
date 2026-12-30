@@ -6,7 +6,7 @@ const { piece: SIZE } = worldConfig;
 export interface Layer {
   /** Made when the square is this near. Nothing is kept when below zero. */
   reach: number;
-  /** Goes ahead of others by this many metres. */
+  /** Goes before others that are up to this many metres nearer. */
   readonly urgent: number;
   /** Makes it a little at a time. What it returns puts it away again. */
   build(ix: number, iz: number): Generator<void, () => void>;
@@ -43,8 +43,9 @@ export class Stream {
     return this.made.get(layer)?.size ?? 0;
   }
 
-  update(x: number, z: number, budget: number): void {
-    this.plan(x, z);
+  /** @param vx and `vz`, the speed of travel. What lies that way is made sooner, and what is behind later. */
+  update(x: number, z: number, budget: number, vx = 0, vz = 0): void {
+    this.plan(x, z, x + vx * worldConfig.ahead, z + vz * worldConfig.ahead);
     // Putting away is quick, but not all at once.
     this.old.pop()?.();
     if (this.idle) return;
@@ -54,7 +55,7 @@ export class Stream {
 
   /** Makes everything near at once, before play. */
   finish(x: number, z: number): void {
-    this.plan(x, z);
+    this.plan(x, z, x, z);
     while (!this.idle) this.advance();
   }
 
@@ -100,25 +101,26 @@ export class Stream {
     this.job = null;
   }
 
-  private plan(x: number, z: number): void {
+  /** @param toX and `toZ`, where it will soon be. */
+  private plan(x: number, z: number, toX: number, toZ: number): void {
     if (this.planned && Math.hypot(x - this.planned.x, z - this.planned.z) < 3) return;
     this.planned = { x, z };
     this.queue = [];
+    const nearest = (ix: number, iz: number): number => Math.min(awayFrom(ix, iz, x, z), awayFrom(ix, iz, toX, toZ));
     for (const layer of this.layers) {
       const { reach, urgent } = layer;
       const made = this.made.get(layer) as Map<string, { ix: number; iz: number; undo: () => void }>;
       for (const [key, { ix, iz, undo }] of made) {
-        if (reach >= 0 && awayFrom(ix, iz, x, z) <= reach + worldConfig.reach.keep) continue;
+        if (reach >= 0 && nearest(ix, iz) <= reach + worldConfig.reach.keep) continue;
         made.delete(key);
         this.old.push(undo);
       }
       if (reach < 0) continue;
-      for (let iz = Math.floor((z - reach) / SIZE); iz * SIZE <= z + reach; iz++) {
-        for (let ix = Math.floor((x - reach) / SIZE); ix * SIZE <= x + reach; ix++) {
-          const away = awayFrom(ix, iz, x, z);
+      for (let iz = Math.floor((Math.min(z, toZ) - reach) / SIZE); iz * SIZE <= Math.max(z, toZ) + reach; iz++) {
+        for (let ix = Math.floor((Math.min(x, toX) - reach) / SIZE); ix * SIZE <= Math.max(x, toX) + reach; ix++) {
           const { job } = this;
-          if (away > reach || made.has(name(ix, iz)) || (job && job.layer === layer && job.ix === ix && job.iz === iz)) continue;
-          this.queue.push({ layer, ix, iz, due: away - urgent });
+          if (nearest(ix, iz) > reach || made.has(name(ix, iz)) || (job && job.layer === layer && job.ix === ix && job.iz === iz)) continue;
+          this.queue.push({ layer, ix, iz, due: awayFrom(ix, iz, toX, toZ) - urgent });
         }
       }
     }
