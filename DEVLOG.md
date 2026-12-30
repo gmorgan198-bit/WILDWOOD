@@ -25,7 +25,7 @@ Stage 9B, places worth finding, 9C, finding the way, and a cooler Ultra are live
 with them, followed the same day. The top speed works on the phone and feels very good, but he sometimes outran the land being
 made in front of him. The fix (30 Dec 04:42) is confirmed on the phone: nothing pops up and it runs smoothly. Ultra still gets a little
 warm, without figures. High is there for when that matters. 9B and 9C are approved on the phone. Stage 9 is done.
-Stage 10A, lakes, is made and waits for approval and a phone test.
+Stage 10A, lakes, is merged (30 Dec) and waits for a phone test.
 
 ## Done
 - M1 foundation: Vite, strict TypeScript, three.js, GitHub Pages deploy.
@@ -264,7 +264,7 @@ working, and the recorded-movement check runs throughout.
 2. Stage 8, the creature's look: live.
 3. Stage 9, a large world. 9A, the land, 9B, kinds of wood and branching trees with vines, and 9C,
    remembering the place and the way home, are live.
-4. Stage 10, big water. Asked for 29 Dec: large, deep water, and underwater caves to explore. 10A, lakes: made. 10B: wide, deep
+4. Stage 10, big water. Asked for 29 Dec: large, deep water, and underwater caves to explore. 10A, lakes: merged. 10B: wide, deep
    rivers. 10C: tall waterfalls. 10D: underwater caves, and whether there is a breath limit.
 5. Stage 11, hunting: stalk, chase and pounce on prey. Suggested: no gore. Open: hunger or another reward.
 6. Stage 12, being hunted: predators on the ground, in the trees and in the water, that follow sight, sound and scent.
