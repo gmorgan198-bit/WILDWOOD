@@ -23,7 +23,8 @@ Stage 9A, the wood goes on, is live (29 Dec 13:22) and runs smoothly on the phon
 Ultra still got a little hot after a few minutes with 9A, with no dropped frames. A lighter setting cooled it.
 Stage 9B, places worth finding, 9C, finding the way, and a cooler Ultra are live (29 Dec 17:21). A top speed of 16 m/s, asked for
 with them, followed the same day. The top speed works on the phone and feels very good, but he sometimes outran the land being
-made in front of him. A fix for that is made and waits for a phone test. 9B, 9C and the cooler Ultra are not confirmed yet.
+made in front of him. The fix (30 Dec 04:42) is confirmed on the phone: nothing pops up and it runs smoothly. Ultra still gets a little
+warm, without figures. High is there for when that matters. 9B and 9C are not confirmed yet.
 
 ## Done
 - M1 foundation: Vite, strict TypeScript, three.js, GitHub Pages deploy.
@@ -262,4 +263,4 @@ working, and the recorded-movement check runs throughout.
    Suggested: a caught creature is hurt and can struggle free, losing little if it fails.
 
 Still open from before: heat on Ultra after 10 minutes with the day moving, a second look at the Stage 4 changes, and
-the phone test of 9B, 9C, the cooler Ultra, and of land being ready in time at top speed.
+the phone test of 9B and 9C.
